@@ -52,6 +52,9 @@ func supportedTuicRelayClients(inst tuic.Instance) []tuic.TuicClientSettings {
 }
 
 func validateTuicClientEmails(protocol model.Protocol, clients []model.Client) error {
+	if err := validateTLSProxyClients(protocol, clients); err != nil {
+		return err
+	}
 	if protocol != model.TUIC {
 		return nil
 	}

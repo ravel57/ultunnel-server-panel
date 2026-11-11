@@ -7,6 +7,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/tlsproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
@@ -114,6 +115,10 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 		}
 		if plan.inbound.Protocol == model.AmneziaWG {
 			s.applyLocalAmneziaWG(plan.inbound.Id)
+			continue
+		}
+		if tlsproxy.Supports(plan.inbound.Protocol) {
+			s.applyLocalTLSProxy(plan.inbound.Id)
 			continue
 		}
 		if plan.inbound.Protocol == model.TUIC {

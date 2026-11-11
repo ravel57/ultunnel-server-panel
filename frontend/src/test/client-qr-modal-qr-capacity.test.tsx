@@ -39,6 +39,7 @@ function renderHappVariant(link: string) {
       />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Subscription info' }));
   fireEvent.click(screen.getByRole('radio', { name: /Happ Encrypted Link/ }));
 }
 

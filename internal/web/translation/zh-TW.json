@@ -122,7 +122,6 @@
     "outbounds": "出站",
     "apiDocs": "API 文件",
     "donate": "捐贈",
-    "sponsors": "贊助商",
     "hosts": "主機",
     "docs": "文件",
     "openMenu": "開啟選單",
@@ -798,7 +797,15 @@
         "peerNumberConfig": "Peer {n} 設定"
       },
       "sniffingDestOverride": "目標覆寫",
-      "advancedTitle": "進階設定"
+      "advancedTitle": "進階設定",
+      "tlsProxy": {
+        "serverName": "TLS server name (SNI)",
+        "handshake": "ShadowTLS handshake server (host:port)",
+        "innerPassword": "Inner Shadowsocks password",
+        "certificate": "Certificate (PEM or file path)",
+        "privateKey": "Private key (PEM or file path)",
+        "required": "This field is required"
+      }
     },
     "clients": {
       "tabBasics": "基本",
@@ -2507,15 +2514,6 @@
         "badVlessRoute": "請輸入 0 到 65535 之間的單一數字"
       },
       "dragToReorder": "拖曳以重新排列 {name}"
-    },
-    "sponsors": {
-      "title": "贊助商",
-      "intro": "支持 3X-UI 開發的公司。贊助連結將在新分頁中開啟。",
-      "become": "成為贊助商",
-      "tag": "贊助",
-      "visit": "造訪",
-      "yourBrand": "您的品牌展示位",
-      "yourBrandText": "讓每天打開 3X-UI 的數千名伺服器管理員看到您的公司。"
     }
   },
   "tgbot": {

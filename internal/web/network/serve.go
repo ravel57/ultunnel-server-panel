@@ -15,3 +15,10 @@ func ServeHTTP(server *http.Server, listener net.Listener, name string) {
 		logger.Error(name, " stopped unexpectedly: ", err)
 	}
 }
+
+// ServeHTTP3 applies the same lifecycle logging to QUIC HTTP servers.
+func ServeHTTP3(server interface{ Serve(net.PacketConn) error }, listener net.PacketConn, name string) {
+	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+		logger.Error(name, " stopped unexpectedly: ", err)
+	}
+}

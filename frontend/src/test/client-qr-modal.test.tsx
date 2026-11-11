@@ -98,7 +98,13 @@ function LocationProbe() {
   );
 }
 
-function renderSubject(overrides: Partial<SubjectProps> = {}) {
+// The subscription section opens collapsed; tests that probe its content expand it like a user.
+function expandSubscription() {
+  const header = screen.queryByRole('button', { name: 'Subscription info' });
+  if (header?.getAttribute('aria-expanded') === 'false') fireEvent.click(header);
+}
+
+function renderSubject(overrides: Partial<SubjectProps> = {}, { expand = true } = {}) {
   const subjectRef = createRef<SubjectHandle>();
   const onOpenChange = vi.fn();
   const view = renderWithProviders(
@@ -107,11 +113,13 @@ function renderSubject(overrides: Partial<SubjectProps> = {}) {
       <LocationProbe />
     </MemoryRouter>,
   );
+  if (expand) expandSubscription();
   return {
     ...view,
     onOpenChange,
     update(patch: Partial<SubjectProps>) {
       act(() => subjectRef.current?.update(patch));
+      if (expand) expandSubscription();
     },
   };
 }
@@ -134,6 +142,15 @@ describe('ClientQrModal Happ presentation', () => {
     vi.mocked(HttpUtil.post).mockReset();
   });
 
+  it('keeps the subscription section collapsed until the header is clicked', async () => {
+    renderSubject({}, { expand: false });
+    await settleSubLinks();
+
+    expect(screen.queryByTestId('qr-panel-value')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Subscription info' }));
+    expect(screen.getByTestId('qr-panel-value').textContent).toBe(STANDARD_LINK);
+  });
+
   it('opens on Standard without generating a Happ link', async () => {
     renderSubject();
     await settleSubLinks();
@@ -143,6 +160,20 @@ describe('ClientQrModal Happ presentation', () => {
     );
     expect(screen.getByTestId('qr-panel-value').textContent).toBe(STANDARD_LINK);
     expect(HttpUtil.post).not.toHaveBeenCalled();
+  });
+
+  it('collapses the subscription section again after close and reopen', async () => {
+    const view = renderSubject({}, { expand: false });
+    await settleSubLinks();
+    const header = () => screen.getByRole('button', { name: 'Subscription info' });
+    fireEvent.click(header());
+    expect(header().getAttribute('aria-expanded')).toBe('true');
+
+    view.update({ open: false });
+    view.update({ open: true });
+    await settleSubLinks();
+
+    expect(header().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('names the Happ option as an encrypted link', async () => {

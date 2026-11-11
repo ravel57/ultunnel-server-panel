@@ -11,6 +11,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tlsproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 
@@ -27,6 +28,15 @@ const (
 func inboundTransports(protocol model.Protocol, streamSettings, settings string) transportBits {
 	// protocols that ignore streamSettings entirely.
 	switch protocol {
+	case model.TrustTunnel, model.Naive:
+		var proxySettings struct {
+			HTTP3 bool `json:"http3"`
+		}
+		_ = json.Unmarshal([]byte(settings), &proxySettings)
+		if proxySettings.HTTP3 {
+			return transportTCP | transportUDP
+		}
+		return transportTCP
 	case model.Hysteria, model.WireGuard, model.AmneziaWG, model.TUIC:
 		return transportUDP
 	case model.MTProto:
@@ -357,7 +367,7 @@ func checkPortConflictTx(db *gorm.DB, inbound *model.Inbound, ignoreId int) (*po
 		forwardedBy.Transports = newBits
 		return forwardedBy, nil
 	}
-	if inbound.NodeID == nil && inbound.Protocol == model.TUIC && ignoreId > 0 {
+	if inbound.NodeID == nil && (inbound.Protocol == model.TUIC || tlsproxy.Supports(inbound.Protocol)) && ignoreId > 0 {
 		if self := tuicSocksSelfConflict(inbound, ignoreId); self != "" {
 			return nil, common.NewError(self)
 		}
@@ -570,7 +580,7 @@ func relayPortForwardOwner(db *gorm.DB, relayPort, id int) (*portConflictDetail,
 
 func checkTuicSocksConflict(db *gorm.DB, inbound *model.Inbound, ignoreId int, newBits transportBits) (*portConflictDetail, error) {
 	var candidates []*model.Inbound
-	q := db.Model(model.Inbound{}).Where("protocol = ? AND node_id IS NULL", model.TUIC)
+	q := db.Model(model.Inbound{}).Where("protocol IN ? AND node_id IS NULL", []string{"tuic", "anytls", "shadowtls", "trusttunnel", "naive"})
 	if ignoreId > 0 {
 		q = q.Where("id != ?", ignoreId)
 	}
@@ -578,7 +588,7 @@ func checkTuicSocksConflict(db *gorm.DB, inbound *model.Inbound, ignoreId int, n
 		return nil, err
 	}
 	for _, c := range candidates {
-		if _, ok := tuic.InstanceFromInbound(c); !ok {
+		if _, ok := tuic.InstanceFromInbound(c); !ok && !tlsproxy.Supports(c.Protocol) {
 			continue
 		}
 		if tuic.SOCKSPortForInbound(c.Id) != inbound.Port {
@@ -600,7 +610,7 @@ func checkTuicSocksRelayCollision(db *gorm.DB, id int) (*portConflictDetail, err
 	relayPort := tuic.SOCKSPortForInbound(id)
 	var candidates []*model.Inbound
 	if err := db.Model(model.Inbound{}).
-		Where("protocol = ? AND node_id IS NULL AND id != ?", model.TUIC, id).
+		Where("protocol IN ? AND node_id IS NULL AND id != ?", []string{"tuic", "anytls", "shadowtls", "trusttunnel", "naive"}, id).
 		Find(&candidates).Error; err != nil {
 		return nil, err
 	}

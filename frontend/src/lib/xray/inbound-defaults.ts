@@ -1,3 +1,5 @@
+import type { TLSProxySettings } from '@/schemas/protocols/inbound/tlsproxy';
+import { TLSProxySettingsSchema } from '@/schemas/protocols/inbound/tlsproxy';
 import { RandomUtil, Wireguard } from '@/utils';
 import { generateAwgObfuscation } from '@/lib/xray/amneziawg-obfuscation';
 
@@ -385,10 +387,19 @@ export type AnyInboundSettings =
   | MtprotoInboundSettings
   | AmneziawgInboundSettings
   | TuicInboundSettings
-  | MasqueInboundSettings;
+  | MasqueInboundSettings
+  | TLSProxySettings;
 
 export function createDefaultInboundSettings(protocol: string): AnyInboundSettings | null {
   switch (protocol) {
+    case 'anytls':
+    case 'shadowtls':
+    case 'trusttunnel':
+    case 'naive':
+      return TLSProxySettingsSchema.parse({
+        clients: [createDefaultTrojanClient()],
+        shadowsocks_password: RandomUtil.randomSeq(32),
+      });
     case 'vless':
       return createDefaultVlessInboundSettings();
     case 'vmess':

@@ -360,6 +360,7 @@ func (s *Server) acceptLoop() {
 }
 
 func (s *Server) handleConn(conn *quic.Conn) {
+	started := time.Now()
 	defer func() {
 		s.connectionsMu.Lock()
 		delete(s.connections, conn)
@@ -440,6 +441,15 @@ func (s *Server) handleConn(conn *quic.Conn) {
 		_ = conn.CloseWithError(0, "")
 	}
 	defer cleanup()
+	// Log before cleanup closes the connection locally, preserving the original QUIC cause.
+	defer func() {
+		cause := context.Cause(conn.Context())
+		if cause == nil {
+			cause = context.Cause(sessCtx)
+		}
+		s.logf(tuicLogInfo, "QUIC connection closed: peer=%s duration=%s authenticated=%t cause_type=%T cause=%v",
+			conn.RemoteAddr(), time.Since(started).Round(time.Millisecond), authState.Load() == 1, cause, cause)
+	}()
 
 	var innerWg sync.WaitGroup
 	// Before authentication each stream kind may start only a few handlers; a peer that never
@@ -651,8 +661,11 @@ func (s *Server) handleBiStream(
 		}
 		s.logf(tuicLogInfo, "TCP relay started")
 
-		PipeBiDirectionalContext(ctx, tcpRelayStream{stream}, socksConn, &user.Traffic.BytesUp, &user.Traffic.BytesDown)
-		s.logf(tuicLogDebug, "TCP relay closed")
+		started := time.Now()
+		upload, download := pipeBiDirectionalContext(ctx, tcpRelayStream{stream}, socksConn, &user.Traffic.BytesUp, &user.Traffic.BytesDown)
+		s.logf(tuicLogInfo, "TCP relay closed: peer=%s stream=%d target=%s duration=%s upload_bytes=%d download_bytes=%d upload_error=%v download_error=%v context_cause=%v",
+			conn.RemoteAddr(), stream.StreamID(), target.String(), time.Since(started).Round(time.Millisecond),
+			upload.bytes, download.bytes, upload.err, download.err, context.Cause(ctx))
 	}
 }
 

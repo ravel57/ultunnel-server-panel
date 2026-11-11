@@ -164,6 +164,10 @@ func hostReaches(inbound *model.Inbound) ([]pushReach, error) {
 	}
 	for _, leaf := range jsonLeaves(inbound.Settings) {
 		switch {
+		case inbound.Protocol == model.ShadowTLS && leaf.endsWith("handshake_server"):
+			if !isPublicRelayTarget(leaf.value) {
+				add("ShadowTLS handshake server", leaf)
+			}
 		case leaf.endsWith("fallbacks", "[]", "dest"):
 			if !isPublicRelayTarget(leaf.value) && !slices.Contains(local, normalizeRelayTarget(leaf.value)) {
 				add("fallback dest", leaf)

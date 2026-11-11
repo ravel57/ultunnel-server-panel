@@ -122,7 +122,6 @@
     "outbounds": "Outbound",
     "apiDocs": "Dokumentasi API",
     "donate": "Donasi",
-    "sponsors": "Sponsor",
     "hosts": "Host",
     "docs": "Dokumentasi",
     "openMenu": "Buka menu",
@@ -798,7 +797,15 @@
         "peerNumberConfig": "Konfig Peer {n}"
       },
       "sniffingDestOverride": "Penggantian tujuan",
-      "advancedTitle": "Pengaturan Lanjutan"
+      "advancedTitle": "Pengaturan Lanjutan",
+      "tlsProxy": {
+        "serverName": "TLS server name (SNI)",
+        "handshake": "ShadowTLS handshake server (host:port)",
+        "innerPassword": "Inner Shadowsocks password",
+        "certificate": "Certificate (PEM or file path)",
+        "privateKey": "Private key (PEM or file path)",
+        "required": "This field is required"
+      }
     },
     "clients": {
       "tabBasics": "Dasar",
@@ -2507,15 +2514,6 @@
         "badVlessRoute": "Masukkan satu angka antara 0 dan 65535"
       },
       "dragToReorder": "Seret untuk mengurutkan ulang {name}"
-    },
-    "sponsors": {
-      "title": "Sponsor",
-      "intro": "Perusahaan yang mendukung pengembangan 3X-UI. Tautan sponsor dibuka di tab baru.",
-      "become": "Jadi sponsor",
-      "tag": "Sponsor",
-      "visit": "Kunjungi",
-      "yourBrand": "Merek Anda di sini",
-      "yourBrandText": "Tampilkan perusahaan Anda kepada ribuan admin server yang membuka 3X-UI setiap hari."
     }
   },
   "tgbot": {

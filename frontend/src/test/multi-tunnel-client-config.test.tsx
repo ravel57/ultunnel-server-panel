@@ -184,6 +184,24 @@ describe('Multi-tunnel Client Modals', () => {
     expect(screen.getByText('FI · Helsinki')).toBeTruthy();
   });
 
+  it('opens ClientQrModal with every panel collapsed', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/clients']}>
+        <ClientQrModal
+          open
+          client={multiAwgClient}
+          inboundsById={{ 101: deAwgInbound, 102: fiAwgInbound }}
+          tunnelAllowedIPs={{ 101: '10.8.1.5/32', 102: '10.8.2.10/32' }}
+          onOpenChange={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const headers = document.querySelectorAll('.ant-collapse-header');
+    expect(headers.length).toBeGreaterThan(1);
+    for (const header of headers) expect(header.getAttribute('aria-expanded')).toBe('false');
+  });
+
   // The subscription beside these configs advertises the inbound's Hosts, so
   // the panel-built configs must too — one per Host address.
   const edgeHosts: HostRecord[] = [

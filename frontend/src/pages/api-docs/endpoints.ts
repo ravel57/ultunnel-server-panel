@@ -237,13 +237,6 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
       },
       {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
-      },
-      {
         method: 'POST',
         path: '/getTwoFactorEnable',
         summary:
@@ -304,6 +297,38 @@ export const sections: readonly Section[] = [
         path: '/panel/api/inbounds/get/:id',
         summary: 'Fetch a single inbound by numeric ID.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/provision',
+        summary: 'Create or return a managed protocol inbound',
+        description:
+          'Idempotent by protocol. Chooses a free port. Uses certificateFile/privateKeyFile on the hosting server when supplied together, otherwise the panel TLS certificate. SSH is managed separately.',
+        params: [
+          { name: 'protocol', in: 'body (json)', type: 'string', desc: 'Inbound protocol' },
+          {
+            name: 'serverName',
+            in: 'body (json)',
+            type: 'string',
+            desc: 'DNS name covered by the panel certificate',
+          },
+          {
+            name: 'certificateFile',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'Absolute certificate-chain path on the hosting server (fullchain.pem)',
+          },
+          {
+            name: 'privateKeyFile',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'Absolute private-key path on the hosting server (privkey.pem); required together with certificateFile',
+          },
+        ],
+        body: '{"protocol":"naive","serverName":"panel.example.com"}',
+        responseSchema: 'Inbound',
       },
       {
         method: 'POST',

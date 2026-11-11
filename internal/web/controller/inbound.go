@@ -85,6 +85,7 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.GET("/amneziawgKernelReadiness", a.getAmneziaWGKernelReadiness)
 
 	g.POST("/add", a.addInbound)
+	g.POST("/provision", a.provisionInbound)
 	g.POST("/del/:id", a.delInbound)
 	g.POST("/bulkDel", a.bulkDelInbounds)
 	g.POST("/update/:id", a.updateInbound)
@@ -522,4 +523,24 @@ func (a *InboundController) setFallbacks(c *gin.Context) {
 	}
 	a.xrayService.SetToNeedRestart()
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// provisionInbound creates or returns one managed inbound for a protocol.
+func (a *InboundController) provisionInbound(c *gin.Context) {
+	var request service.ProvisionInboundRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		jsonMsg(c, "Invalid provisioning request", err)
+		return
+	}
+	user := session.GetLoginUser(c)
+	inbound, restart, err := a.inboundServiceFor(c).ProvisionInbound(user.Id, request)
+	if err != nil {
+		jsonMsg(c, "Protocol provisioning failed", err)
+		return
+	}
+	jsonMsgObj(c, "Protocol provisioned", inbound, nil)
+	if restart {
+		a.xrayService.SetToNeedRestart()
+	}
+	a.broadcastInboundsUpdate(user.Id)
 }

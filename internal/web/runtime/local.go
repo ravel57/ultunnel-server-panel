@@ -17,6 +17,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
+	"github.com/mhsanaei/3x-ui/v3/internal/tlsproxy"
 	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
@@ -65,6 +66,20 @@ func (l *Local) withAPI(fn func(api *xray.XrayAPI) error) error {
 }
 
 func (l *Local) AddInbound(_ context.Context, ib *model.Inbound) error {
+	if tlsproxy.Supports(ib.Protocol) {
+		if l.deps.RequestReconcile != nil {
+			l.deps.RequestReconcile()
+		}
+		if !ib.Enable {
+			tlsproxy.GetManager().Remove(ib.Id)
+			return nil
+		}
+		inst, err := tlsproxy.Parse(ib)
+		if err != nil {
+			return err
+		}
+		return tlsproxy.GetManager().Ensure(inst)
+	}
 	if ib.Protocol == model.MTProto {
 		inst, ok := mtproto.InstanceFromInbound(ib)
 		if !ok {
@@ -109,6 +124,13 @@ func (l *Local) AddInbound(_ context.Context, ib *model.Inbound) error {
 }
 
 func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
+	if tlsproxy.Supports(ib.Protocol) {
+		tlsproxy.GetManager().Remove(ib.Id)
+		if l.deps.RequestReconcile != nil {
+			l.deps.RequestReconcile()
+		}
+		return nil
+	}
 	if ib.Protocol == model.MTProto {
 		mtproto.GetManager().Remove(ib.Id)
 		return nil
@@ -136,6 +158,20 @@ func (l *Local) DelInbound(_ context.Context, ib *model.Inbound) error {
 }
 
 func (l *Local) UpdateInbound(ctx context.Context, oldIb, newIb *model.Inbound) error {
+	if tlsproxy.Supports(oldIb.Protocol) || tlsproxy.Supports(newIb.Protocol) {
+		if oldIb.Protocol != newIb.Protocol {
+			if err := l.DelInbound(ctx, oldIb); err != nil {
+				return err
+			}
+		}
+		if !newIb.Enable {
+			if oldIb.Protocol == newIb.Protocol {
+				return l.DelInbound(ctx, oldIb)
+			}
+			return nil
+		}
+		return l.AddInbound(ctx, newIb)
+	}
 	if oldIb.Protocol == model.MTProto || newIb.Protocol == model.MTProto {
 		return l.updateMtprotoInbound(ctx, oldIb, newIb)
 	}
@@ -274,7 +310,7 @@ func (l *Local) updateTuicInbound(ctx context.Context, oldIb, newIb *model.Inbou
 }
 
 func (l *Local) AddUser(_ context.Context, ib *model.Inbound, userMap map[string]any) error {
-	if ib.Protocol == model.TUIC {
+	if ib.Protocol == model.TUIC || tlsproxy.Supports(ib.Protocol) {
 		if l.deps.RequestReconcile != nil {
 			l.deps.RequestReconcile()
 		}
@@ -289,7 +325,7 @@ func (l *Local) AddUser(_ context.Context, ib *model.Inbound, userMap map[string
 }
 
 func (l *Local) RemoveUser(_ context.Context, ib *model.Inbound, email string) error {
-	if ib.Protocol == model.TUIC {
+	if ib.Protocol == model.TUIC || tlsproxy.Supports(ib.Protocol) {
 		if l.deps.RequestReconcile != nil {
 			l.deps.RequestReconcile()
 		}

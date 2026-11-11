@@ -396,6 +396,50 @@ describe('InboundFormModal', () => {
     });
   });
 
+  it.each(['anytls', 'shadowtls', 'trusttunnel'])(
+    'submits a configured %s inbound without Xray transport settings',
+    async (protocol) => {
+      const post = vi.mocked(HttpUtil.post);
+      post.mockClear();
+      renderModal();
+      chooseProtocol(protocol);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      fireEvent.click(screen.getByRole('tab', { name: 'Protocol' }));
+      if (protocol === 'shadowtls') {
+        fireEvent.change(await screen.findByLabelText('ShadowTLS handshake server (host:port)'), {
+          target: { value: 'front.example:443' },
+        });
+        fireEvent.change(screen.getByLabelText('Inner Shadowsocks password'), {
+          target: { value: 'inner-secret' },
+        });
+      } else {
+        fireEvent.change(await screen.findByLabelText('Certificate (PEM or file path)'), {
+          target: { value: '/etc/ssl/cert.pem' },
+        });
+        fireEvent.change(screen.getByLabelText('Private key (PEM or file path)'), {
+          target: { value: '/etc/ssl/key.pem' },
+        });
+      }
+      fireEvent.click(primaryButton());
+      const isAdd = ([url]: unknown[]) => url === '/panel/api/inbounds/add';
+      await waitFor(() => expect(post.mock.calls.some(isAdd)).toBe(true));
+      const payload = post.mock.calls.find(isAdd)![1] as {
+        protocol: string;
+        settings: string;
+        streamSettings: string;
+      };
+      expect(payload.protocol).toBe(protocol);
+      expect(payload.streamSettings).toBe('');
+      expect(JSON.parse(payload.settings)).toMatchObject(
+        protocol === 'shadowtls'
+          ? { handshake_server: 'front.example:443', shadowsocks_password: 'inner-secret' }
+          : { certificate: '/etc/ssl/cert.pem', private_key: '/etc/ssl/key.pem' },
+      );
+    },
+  );
+
   // xray-core refuses a udphop mask on a listener ("client only"), so an inbound keeps its
   // advertised hop range in quicParams.udpHop: the client-side lift must not run here.
   it('keeps an inbound hop range in quicParams.udpHop on save', async () => {

@@ -1,3 +1,4 @@
+import TLSProxyFields from './protocols/tlsproxy';
 import { NativeSelect } from '@/components/form/NativeSelect';
 import { useEffect, useRef, useState, useId } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -313,7 +314,8 @@ export default function InboundFormModal({
     protocol !== Protocols.MASQUE &&
     protocol !== Protocols.WIREGUARD &&
     protocol !== Protocols.TUNNEL &&
-    protocol !== Protocols.TUIC;
+    protocol !== Protocols.TUIC &&
+    !['anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(protocol);
 
   const wPort = useWatch({ control, name: 'port' });
   const wListen = (useWatch({ control, name: 'listen' }) ?? '') as string;
@@ -321,6 +323,7 @@ export default function InboundFormModal({
   const wNodeId = useWatch({ control, name: 'nodeId' }) ?? null;
   const shareAddrStrategy = useWatch({ control, name: 'shareAddrStrategy' }) ?? 'node';
   const wTag = (useWatch({ control, name: 'tag' }) ?? '') as string;
+  const wHttp3 = useWatch({ control, name: 'settings.http3' });
   const wSsNetwork = useWatch({ control, name: 'settings.network' });
   const wTunnelNetwork = useWatch({ control, name: 'settings.allowedNetwork' });
   const wTotal = (useWatch({ control, name: 'total' }) as number | undefined) ?? 0;
@@ -333,7 +336,12 @@ export default function InboundFormModal({
     nodeId: typeof wNodeId === 'number' ? wNodeId : null,
     protocol,
     streamSettings: { network },
-    settings: { network: wSsNetwork, allowedNetwork: wTunnelNetwork, udp: mixedUdpOn },
+    settings: {
+      network: wSsNetwork,
+      allowedNetwork: wTunnelNetwork,
+      udp: mixedUdpOn,
+      http3: wHttp3,
+    },
   });
   const hasVlessDecryption =
     protocol === Protocols.VLESS && vlessDecryption !== '' && vlessDecryption !== 'none';
@@ -520,7 +528,7 @@ export default function InboundFormModal({
       setV('tag', next);
     }
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [open, wPort, wNodeId, protocol, network, mixedUdpOn, wSsNetwork, wTunnelNetwork]);
+  }, [open, wPort, wNodeId, protocol, network, mixedUdpOn, wSsNetwork, wTunnelNetwork, wHttp3]);
 
   /*
    * Keep the strategy value inside the visible option set: when `node` isn't
@@ -589,6 +597,8 @@ export default function InboundFormModal({
           masqueSettings: { path: MASQUE_DEFAULT_PATH },
           tlsSettings: createMasqueTlsSettingsWithDefaultCert(),
         });
+      } else if (['anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(next)) {
+        setV('streamSettings', undefined);
       } else if (next === Protocols.WIREGUARD || next === Protocols.TUNNEL) {
         setV('streamSettings', { security: 'none' });
       } else {
@@ -880,6 +890,9 @@ export default function InboundFormModal({
       )}
 
       {protocol === Protocols.TUIC && <TuicFields />}
+      {['anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(protocol) && (
+        <TLSProxyFields protocol={protocol} />
+      )}
 
       {protocol === Protocols.MASQUE && <MasqueSettingsFields />}
 
@@ -1262,6 +1275,10 @@ export default function InboundFormModal({
                     Protocols.MTPROTO,
                     Protocols.AMNEZIAWG,
                     Protocols.TUIC,
+                    Protocols.ANYTLS,
+                    Protocols.SHADOWTLS,
+                    Protocols.TRUSTTUNNEL,
+                    Protocols.NAIVE,
                     Protocols.MASQUE,
                   ] as string[]
                 ).includes(protocol) ||

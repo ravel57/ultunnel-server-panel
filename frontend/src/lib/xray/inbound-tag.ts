@@ -21,6 +21,9 @@ function inboundTransports(
     protocol === 'tuic'
   )
     return UDP;
+  if (protocol === 'trusttunnel' || protocol === 'naive')
+    return settings?.http3 === true ? TCP | UDP : TCP;
+  if (protocol === 'anytls' || protocol === 'shadowtls') return TCP;
   if (protocol === 'masque') return masqueTransports(streamSettings);
 
   let bits: TransportBits = 0;

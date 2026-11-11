@@ -61,6 +61,7 @@ var nodeEligibleProtocols = map[model.Protocol]bool{
 	model.AmneziaWG:   true,
 	model.TUIC:        true,
 	model.MASQUE:      true,
+	model.AnyTLS:      true, model.ShadowTLS: true, model.TrustTunnel: true, model.Naive: true,
 }
 
 // nodeProtocolFirstRelease is the panel release that introduced each protocol
@@ -70,6 +71,7 @@ var nodeProtocolFirstRelease = map[model.Protocol]string{
 	model.AmneziaWG: "v3.7.0",
 	model.TUIC:      "v3.8.0",
 	model.MASQUE:    "v3.9.1",
+	model.AnyTLS:    "v3.12.0", model.ShadowTLS: "v3.12.0", model.TrustTunnel: "v3.12.0", model.Naive: "v3.13.0",
 }
 
 // checkNodeCanHostProtocol refuses assigning protocol to nodeID unless the

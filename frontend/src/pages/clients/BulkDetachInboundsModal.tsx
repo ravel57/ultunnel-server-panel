@@ -18,6 +18,10 @@ const MULTI_USER_PROTOCOLS = new Set([
   'amneziawg',
   'tuic',
   'masque',
+  'anytls',
+  'shadowtls',
+  'trusttunnel',
+  'naive',
 ]);
 
 interface BulkDetachInboundsModalProps {

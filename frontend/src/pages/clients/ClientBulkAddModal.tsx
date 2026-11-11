@@ -40,6 +40,10 @@ const MULTI_CLIENT_PROTOCOLS = new Set([
   'amneziawg',
   'tuic',
   'masque',
+  'anytls',
+  'shadowtls',
+  'trusttunnel',
+  'naive',
 ]);
 
 const EMPTY: ClientBulkAddFormValues = {

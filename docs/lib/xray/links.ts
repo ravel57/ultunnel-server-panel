@@ -1,3 +1,4 @@
+export { genTLSProxyLink } from './tlsproxy-links';
 // Pure parsing/building of Xray share links (vless / vmess / trojan / ss).
 // No React/DOM — runs in the browser and in vitest (Node) alike.
 

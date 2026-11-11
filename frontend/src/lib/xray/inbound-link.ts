@@ -1,3 +1,4 @@
+import { genTLSProxyLink } from './tlsproxy-links';
 import { Base64, Wireguard } from '@/utils';
 import { effectiveMtu } from '@/lib/xray/amneziawg-obfuscation';
 import { AmneziaWGKeepAliveRangeSchema } from '@/schemas/primitives/keepalive';
@@ -1446,6 +1447,10 @@ export function getInboundClients(inbound: Inbound): ClientShape[] | null {
       return (inbound.settings.clients ?? []) as ClientShape[];
     case 'vless':
       return (inbound.settings.clients ?? []) as ClientShape[];
+    case 'anytls':
+    case 'shadowtls':
+    case 'trusttunnel':
+    case 'naive':
     case 'trojan':
       return (inbound.settings.clients ?? []) as ClientShape[];
     case 'hysteria':
@@ -1492,6 +1497,22 @@ export function genLink(input: GenLinkInput): string {
   } = input;
   if (hasNoLinkFormat(inbound)) return '';
   switch (inbound.protocol) {
+    case 'anytls':
+    case 'shadowtls':
+    case 'trusttunnel':
+    case 'naive':
+      return genTLSProxyLink({
+        protocol: inbound.protocol,
+        address,
+        port,
+        username: client.email || '',
+        password: client.password || '',
+        remark,
+        settings: {
+          ...inbound.settings,
+          ...(externalProxy?.sni ? { server_name: externalProxy.sni } : {}),
+        },
+      });
     case 'vmess':
       return genVmessLink({
         inbound,

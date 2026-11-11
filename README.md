@@ -44,6 +44,13 @@ Built as an enhanced fork of the original X-UI project, 3X-UI adds broader proto
 - **14 UI languages** with dark and light themes.
 - **Fail2ban integration** for enforcing per-client IP limits.
 
+## Native TLS protocols in this fork
+
+AnyTLS, ShadowTLS v3 (with encrypted Shadowsocks inside), and TrustTunnel
+HTTP/2 / HTTP/3 are built into the panel. Client passwords, quotas, Xray routing,
+raw share links and Mihomo subscriptions are integrated. See
+[setup and compatibility notes](docs/native-tls-protocols.md).
+
 ## Screenshots
 
 <details>

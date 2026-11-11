@@ -385,6 +385,14 @@ function ClientQrModalContent({
     tuicConfigs.length > 0 ||
     links.length > 0;
 
+  // Every panel starts collapsed, again on each reopen; set during render like the reset below.
+  const [activeKey, setActiveKey] = useState<string[]>([]);
+  const [syncedOpen, setSyncedOpen] = useState(open);
+  if (open !== syncedOpen) {
+    setSyncedOpen(open);
+    setActiveKey([]);
+  }
+
   // The reset runs during render so the effect only carries the request.
   const openSubId = open ? (client?.subId ?? '') : '';
   const [syncedSubId, setSyncedSubId] = useState(openSubId);
@@ -417,8 +425,6 @@ function ClientQrModalContent({
       cancelled = true;
     };
   }, [open, client?.subId]);
-
-  const [activeKey, setActiveKey] = useState<string[]>([]);
 
   const items = useMemo(() => {
     const out: { key: string; label: React.ReactNode; children: React.ReactNode }[] = [];
@@ -545,14 +551,6 @@ function ClientQrModalContent({
     tuicConfigs,
     t,
   ]);
-
-  // Expanding the first panel is a render-time adjustment, not a side effect.
-  const firstKey = open && items.length > 0 ? items[0].key : null;
-  const [syncedFirstKey, setSyncedFirstKey] = useState<string | null>(null);
-  if (firstKey !== syncedFirstKey) {
-    setSyncedFirstKey(firstKey);
-    setActiveKey(firstKey ? [firstKey] : []);
-  }
 
   return (
     <Modal

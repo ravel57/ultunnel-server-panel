@@ -122,7 +122,6 @@
     "outbounds": "Saídas",
     "apiDocs": "Documentação da API",
     "donate": "Doar",
-    "sponsors": "Patrocinadores",
     "hosts": "Hosts",
     "docs": "Documentação",
     "openMenu": "Abrir menu",
@@ -798,7 +797,15 @@
         "peerNumberConfig": "Config Peer {n}"
       },
       "sniffingDestOverride": "Substituição de destino",
-      "advancedTitle": "Configurações avançadas"
+      "advancedTitle": "Configurações avançadas",
+      "tlsProxy": {
+        "serverName": "TLS server name (SNI)",
+        "handshake": "ShadowTLS handshake server (host:port)",
+        "innerPassword": "Inner Shadowsocks password",
+        "certificate": "Certificate (PEM or file path)",
+        "privateKey": "Private key (PEM or file path)",
+        "required": "This field is required"
+      }
     },
     "clients": {
       "tabBasics": "Básico",
@@ -2507,15 +2514,6 @@
         "badVlessRoute": "Insira um único número entre 0 e 65535"
       },
       "dragToReorder": "Arraste para reordenar {name}"
-    },
-    "sponsors": {
-      "title": "Patrocinadores",
-      "intro": "Empresas que apoiam o desenvolvimento do 3X-UI. Links patrocinados abrem em uma nova aba.",
-      "become": "Seja um patrocinador",
-      "tag": "Patrocinador",
-      "visit": "Visitar",
-      "yourBrand": "Sua marca aqui",
-      "yourBrandText": "Coloque sua empresa diante de milhares de administradores de servidores que abrem o 3X-UI todos os dias."
     }
   },
   "tgbot": {

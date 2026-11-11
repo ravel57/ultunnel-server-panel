@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { TLSProxySettingsSchema } from './tlsproxy';
+export * from './tlsproxy';
 
 import { AmneziawgInboundSettingsSchema } from './amneziawg';
 import { HttpInboundSettingsSchema } from './http';
@@ -36,6 +38,10 @@ export * from './wireguard';
 // Consumers narrow on `.protocol` and TypeScript narrows `.settings` to the
 // matching leaf type.
 export const InboundSettingsSchema = z.discriminatedUnion('protocol', [
+  z.object({ protocol: z.literal('anytls'), settings: TLSProxySettingsSchema }),
+  z.object({ protocol: z.literal('shadowtls'), settings: TLSProxySettingsSchema }),
+  z.object({ protocol: z.literal('trusttunnel'), settings: TLSProxySettingsSchema }),
+  z.object({ protocol: z.literal('naive'), settings: TLSProxySettingsSchema }),
   z.object({ protocol: z.literal('vmess'), settings: VmessInboundSettingsSchema }),
   z.object({ protocol: z.literal('vless'), settings: VlessInboundSettingsSchema }),
   z.object({ protocol: z.literal('trojan'), settings: TrojanInboundSettingsSchema }),

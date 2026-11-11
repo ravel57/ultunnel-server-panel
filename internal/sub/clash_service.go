@@ -447,6 +447,9 @@ func (s *SubClashService) getProxies(subReq *SubService, inbound *model.Inbound,
 }
 
 func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound, client model.Client, stream map[string]any, ep map[string]any) map[string]any {
+	if inbound.Protocol == model.AnyTLS || inbound.Protocol == model.ShadowTLS || inbound.Protocol == model.TrustTunnel || inbound.Protocol == model.Naive {
+		return s.buildTLSProxy(subReq, inbound, client, ep)
+	}
 	// Hysteria has its own transport + TLS model, applyTransport /
 	// applySecurity don't fit.
 	if inbound.Protocol == model.Hysteria {

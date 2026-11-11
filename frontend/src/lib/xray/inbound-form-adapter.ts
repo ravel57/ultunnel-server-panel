@@ -279,6 +279,10 @@ function clientSchemaForProtocol(protocol: string): z.ZodType | null {
       return VlessClientSchema;
     case 'vmess':
       return VmessClientSchema;
+    case 'anytls':
+    case 'shadowtls':
+    case 'trusttunnel':
+    case 'naive':
     case 'trojan':
       return TrojanClientSchema;
     case 'shadowsocks':

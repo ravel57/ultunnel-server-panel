@@ -513,7 +513,17 @@ func PipeBiDirectional(a, b io.ReadWriteCloser, upCounter, downCounter *atomic.I
 	PipeBiDirectionalContext(context.Background(), a, b, upCounter, downCounter)
 }
 
+type tcpPipeResult struct {
+	bytes int64
+	err   error
+}
+
 func PipeBiDirectionalContext(ctx context.Context, a, b io.ReadWriteCloser, upCounter, downCounter *atomic.Int64) {
+	pipeBiDirectionalContext(ctx, a, b, upCounter, downCounter)
+}
+
+// Each result is written by its own worker and read only after wg.Wait.
+func pipeBiDirectionalContext(ctx context.Context, a, b io.ReadWriteCloser, upCounter, downCounter *atomic.Int64) (upload, download tcpPipeResult) {
 	closeBoth := func() { _ = a.Close(); _ = b.Close() }
 	stop := context.AfterFunc(ctx, closeBoth)
 	defer stop()
@@ -523,7 +533,7 @@ func PipeBiDirectionalContext(ctx context.Context, a, b io.ReadWriteCloser, upCo
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	pipe := func(dst io.Writer, dstGuard *guardedReader, src *guardedReader, counter *atomic.Int64) {
+	pipe := func(dst io.Writer, dstGuard *guardedReader, src *guardedReader, counter *atomic.Int64, result *tcpPipeResult) {
 		defer wg.Done()
 		buf := make([]byte, 32*1024)
 		for {
@@ -532,12 +542,16 @@ func PipeBiDirectionalContext(ctx context.Context, a, b io.ReadWriteCloser, upCo
 				if counter != nil {
 					counter.Add(int64(n))
 				}
-				if _, werr := dst.Write(buf[:n]); werr != nil {
+				written, werr := dst.Write(buf[:n])
+				result.bytes += int64(written)
+				if werr != nil {
+					result.err = fmt.Errorf("write: %w", werr)
 					closeBoth()
 					break
 				}
 			}
 			if err != nil {
+				result.err = fmt.Errorf("read: %w", err)
 				if !errors.Is(err, io.EOF) {
 					closeBoth()
 				}
@@ -553,13 +567,14 @@ func PipeBiDirectionalContext(ctx context.Context, a, b io.ReadWriteCloser, upCo
 	}
 
 	// a -> b (upload: client to upstream)
-	go pipe(b, gb, ga, upCounter)
+	go pipe(b, gb, ga, upCounter, &upload)
 	// b -> a (download: upstream to client)
-	go pipe(a, ga, gb, downCounter)
+	go pipe(a, ga, gb, downCounter, &download)
 
 	wg.Wait()
 	_ = a.Close()
 	_ = b.Close()
+	return upload, download
 }
 
 // SOCKSBasePort is the first loopback port used for a TUIC inbound's
