@@ -76,6 +76,7 @@ type SUBController struct {
 	jsonUserAgent      *regexp.Regexp
 	jsonAlwaysArray    bool
 	jsonEnabled        bool
+	speedtestEnabled   bool
 	clashEnabled       bool
 	subEncrypt         bool
 	updateInterval     string
@@ -103,6 +104,7 @@ type subControllerConfig struct {
 	subJsonUserAgentRegex  string
 	subJsonAlwaysArray     bool
 	subJsonEnabled         bool
+	speedtestEnabled       bool
 	subClashEnabled        bool
 
 	subEncrypt     bool
@@ -170,6 +172,10 @@ func WithSUBJsonAlwaysArray(value bool) SUBControllerOption {
 
 func WithSUBJsonEnabled(value bool) SUBControllerOption {
 	return func(config *subControllerConfig) { config.subJsonEnabled = value }
+}
+
+func WithSUBSpeedtestEnabled(value bool) SUBControllerOption {
+	return func(config *subControllerConfig) { config.speedtestEnabled = value }
 }
 
 func WithSUBClashEnabled(value bool) SUBControllerOption {
@@ -326,6 +332,7 @@ func NewSUBController(g *gin.RouterGroup, options ...SUBControllerOption) *SUBCo
 		jsonUserAgent:      compileUserAgentRegex("Xray JSON", config.subJsonUserAgentRegex, service.DefaultSubJsonUserAgentRegex),
 		jsonAlwaysArray:    config.subJsonAlwaysArray,
 		jsonEnabled:        config.subJsonEnabled,
+		speedtestEnabled:   config.speedtestEnabled,
 		clashEnabled:       config.subClashEnabled,
 		subEncrypt:         config.subEncrypt,
 		updateInterval:     config.updateInterval,
@@ -349,15 +356,27 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.HEAD(":subid", a.subs)
 	gLink.GET(":subid/hwid-status", a.hwidStatus)
 	gLink.HEAD(":subid/hwid-status", a.hwidStatus)
+	mountSpeedtest := func(*gin.RouterGroup) {}
+	if a.speedtestEnabled {
+		speedtest := service.NewSpeedtestService()
+		requestHost := func(c *gin.Context) string {
+			_, host, _, _ := a.subService.ResolveRequest(c)
+			return host
+		}
+		mountSpeedtest = func(group *gin.RouterGroup) { registerSpeedtestRoutes(group, speedtest, requestHost) }
+	}
+	mountSpeedtest(gLink)
 	if a.jsonEnabled {
 		gJson := g.Group(a.subJsonPath, setNoCacheHeaders)
 		gJson.GET(":subid", a.subJsons)
 		gJson.HEAD(":subid", a.subJsons)
+		mountSpeedtest(gJson)
 	}
 	if a.clashEnabled {
 		gClash := g.Group(a.subClashPath, setNoCacheHeaders)
 		gClash.GET(":subid", a.subClashs)
 		gClash.HEAD(":subid", a.subClashs)
+		mountSpeedtest(gClash)
 		if sameSubscriptionPath(a.subClashPath, subMihomoPath) {
 			// The configured Clash path already provides the full Mihomo profile.
 		} else if owner := a.configuredSubscriptionPathOwner(subMihomoPath); owner != "" {
@@ -366,6 +385,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 			gMihomo := g.Group(subMihomoPath, setNoCacheHeaders)
 			gMihomo.GET(":subid", a.subClashs)
 			gMihomo.HEAD(":subid", a.subClashs)
+			mountSpeedtest(gMihomo)
 		}
 		if owner := a.configuredSubscriptionPathOwner(subClashLegacyPath); owner != "" {
 			logger.Warningf("Legacy Clash subscription alias %q is unavailable because it conflicts with the configured %s path", subClashLegacyPath, owner)
@@ -373,6 +393,7 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 			gLegacy := g.Group(subClashLegacyPath, setNoCacheHeaders)
 			gLegacy.GET(":subid", a.subClashLegacy)
 			gLegacy.HEAD(":subid", a.subClashLegacy)
+			mountSpeedtest(gLegacy)
 		}
 	}
 }

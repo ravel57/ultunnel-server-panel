@@ -195,6 +195,8 @@ func (h *streamHandler) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 
 //nolint:staticcheck // Required by the sing-shadowsocks service interface.
 func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metadata M.Metadata) error {
+	trace := traceNaiveContext(ctx)
+	trace.event("new_connection.begin", "destination=%q", metadata.Destination.String())
 	defer conn.Close()
 	user, ok := auth.UserFromContext[string](ctx)
 	if !ok || user == "" {
@@ -202,6 +204,7 @@ func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metada
 	}
 	release, err := h.server.acquireIP(user, metadata.Source.Addr.Unmap().String())
 	if err != nil {
+		trace.event("admission.error", "error=%v", err)
 		return err
 	}
 	defer release()
@@ -251,14 +254,21 @@ func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metada
 		<-done
 		return nil
 	}
+	trace.event("dial.begin", "destination=%q relay_type=%T", metadata.Destination.String(), h.server.relay)
 	upstream, err := h.server.relay.DialTCP(ctx, user, relayAddress(metadata.Destination))
 	if err != nil {
+		trace.event("dial.end", "error=%v", err)
 		return err
 	}
+	trace.event("dial.end", "error=<nil> local=%q peer=%q", upstream.LocalAddr(), upstream.RemoteAddr())
 	defer upstream.Close()
 	stop := context.AfterFunc(h.server.ctx, func() { _ = conn.Close(); _ = upstream.Close() })
 	defer stop()
-	copyDuplex(conn, upstream)
+	if trace != nil {
+		copyDuplexNaiveTrace(conn, upstream, trace)
+	} else {
+		copyDuplex(conn, upstream)
+	}
 	return nil
 }
 

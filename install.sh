@@ -191,6 +191,36 @@ install_base() {
     esac
 }
 
+# iperf3 only powers the optional speed-test feature, so a distro that lacks the
+# package (or an offline mirror) must not abort the install.
+install_iperf3_optional() {
+    command -v iperf3 > /dev/null 2>&1 && return 0
+    case "${release}" in
+        fedora | amzn | virtuozzo | rhel | almalinux | rocky | ol)
+            dnf install -y -q iperf3
+            ;;
+        centos)
+            if [[ "${VERSION_ID}" =~ ^7 ]]; then
+                yum install -y iperf3
+            else
+                dnf install -y -q iperf3
+            fi
+            ;;
+        arch | manjaro | parch)
+            pacman -S --noconfirm iperf3
+            ;;
+        opensuse-tumbleweed | opensuse-leap)
+            zypper -q install -y iperf
+            ;;
+        alpine)
+            apk add iperf3
+            ;;
+        *)
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -q iperf3
+            ;;
+    esac > /dev/null 2>&1 || echo "iperf3 could not be installed; the panel speed test stays unavailable until it is."
+}
+
 gen_random_string() {
     local length="$1"
     openssl rand -base64 $((length * 2)) \
@@ -2127,4 +2157,5 @@ install_x-ui() {
 
 echo -e "${green}Running...${plain}"
 install_base
+install_iperf3_optional
 install_x-ui $1

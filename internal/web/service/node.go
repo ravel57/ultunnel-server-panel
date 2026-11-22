@@ -47,6 +47,8 @@ type HeartbeatPatch struct {
 	NetUp     uint64
 	NetDown   uint64
 	LastError string
+	// IperfPort is zero unless the node's iperf3 server is alive.
+	IperfPort int
 	// XrayState and XrayError come from the remote /panel/api/server/status when the
 	// panel API is reachable. They allow distinguishing panel connectivity from
 	// Xray core health on the node.
@@ -1003,6 +1005,7 @@ func (s *NodeService) UpdateHeartbeat(id int, p HeartbeatPatch) error {
 		"last_error":          p.LastError,
 		"xray_state":          p.XrayState,
 		"xray_error":          p.XrayError,
+		"iperf_port":          p.IperfPort,
 	}
 	// Only learn the GUID; never clear a known one if an old-build node (or a
 	// failed probe) reports none, so the stable identity survives blips.
@@ -1363,6 +1366,10 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string)
 				State    string `json:"state"`
 				ErrorMsg string `json:"errorMsg"`
 			} `json:"xray"`
+			Iperf struct {
+				Running bool `json:"running"`
+				Port    int  `json:"port"`
+			} `json:"iperf"`
 			PanelVersion string `json:"panelVersion"`
 			PanelGuid    string `json:"panelGuid"`
 			Uptime       uint64 `json:"uptime"`
@@ -1404,6 +1411,9 @@ func (s *NodeService) probe(ctx context.Context, n *model.Node, proxyURL string)
 	patch.UptimeSecs = o.Uptime
 	patch.NetUp = o.NetIO.Up
 	patch.NetDown = o.NetIO.Down
+	if o.Iperf.Running && o.Iperf.Port >= 1 && o.Iperf.Port <= 65535 {
+		patch.IperfPort = o.Iperf.Port
+	}
 	return patch, nil
 }
 

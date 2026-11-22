@@ -103,3 +103,80 @@ func TestCheckValidSchedules(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckValidIperf(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*AllSetting)
+		wantErr string
+	}{
+		{"enabled on a normal port", func(s *AllSetting) { s.IperfEnable, s.IperfPort = true, 5201 }, ""},
+		{"disabled ignores a zero port", func(s *AllSetting) { s.IperfEnable, s.IperfPort = false, 0 }, ""},
+		{"enabled with port zero", func(s *AllSetting) { s.IperfEnable, s.IperfPort = true, 0 }, "iperf port"},
+		{"enabled above 65535", func(s *AllSetting) { s.IperfEnable, s.IperfPort = true, 65536 }, "iperf port"},
+		// iperf3 binds the wildcard address, so it collides with any listen on that port.
+		{"enabled on the panel port", func(s *AllSetting) { s.IperfEnable, s.IperfPort = true, 2053 }, "iperf port"},
+		{"enabled on the subscription port", func(s *AllSetting) { s.IperfEnable, s.IperfPort = true, 2096 }, "iperf port"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &AllSetting{WebPort: 2053, SubPort: 2096}
+			tt.mutate(s)
+			err := s.CheckValid()
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckValidIperfPublicHost(t *testing.T) {
+	for _, host := range []string{"", "speed.example.com", "203.0.113.7", "2001:db8::1"} {
+		s := &AllSetting{WebPort: 2053, SubPort: 2096, IperfPublicHost: host}
+		if err := s.CheckValid(); err != nil {
+			t.Errorf("host %q rejected: %v", host, err)
+		}
+	}
+	for _, host := range []string{"speed.example.com/path", "http://speed.example.com", "a b", "speed.example.com:5201"} {
+		s := &AllSetting{WebPort: 2053, SubPort: 2096, IperfPublicHost: host}
+		if err := s.CheckValid(); err == nil || !strings.Contains(err.Error(), "iperf public host") {
+			t.Errorf("host %q: err = %v, want an iperf public host error", host, err)
+		}
+	}
+}
+
+func TestCheckValidIperfSessionRange(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(*AllSetting)
+		wantErr string
+	}{
+		{"public sessions on a clear range", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 5201, 8 }, ""},
+		{"max sessions is ignored while public is off", func(s *AllSetting) { s.IperfEnable, s.IperfPort, s.IperfMaxSessions = true, 5201, 0 }, ""},
+		{"public without a session count", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 5201, 0 }, "iperf max sessions"},
+		{"public with too many sessions", func(s *AllSetting) {
+			s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 5201, MaxIperfSessions+1
+		}, "iperf max sessions"},
+		// The sessions occupy the ports after iperfPort, so they can collide with the panel's own.
+		{"range swallows the web port", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 2050, 8 }, "must not include"},
+		{"range swallows the sub port", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 2090, 8 }, "must not include"},
+		{"range runs past 65535", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 65530, 8 }, "65535"},
+		{"public alone validates the base port", func(s *AllSetting) { s.IperfPublicEnable, s.IperfPort, s.IperfMaxSessions = true, 0, 8 }, "65535"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &AllSetting{WebPort: 2053, SubPort: 2096}
+			tt.mutate(s)
+			err := s.CheckValid()
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import {
   GlobalOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { selectTagRender } from '@/components/form';
 import type { AllSetting } from '@/models/setting';
@@ -710,6 +711,77 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   min={0}
                   style={{ width: '100%' }}
                   onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
+                />
+              </SettingListItem>
+            </>
+          ),
+        },
+        {
+          key: '7',
+          label: catTabLabel(<ThunderboltOutlined aria-hidden />, 'iPerf3', isMobile),
+          children: (
+            <>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.iperfEnable')}
+                description={t('pages.settings.iperfEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.iperfEnable}
+                  onChange={(v) => updateSetting({ iperfEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.iperfPort')}
+                badge={<DefaultSettingTag settingKey="iperfPort" value={allSetting.iperfPort} />}
+                description={t('pages.settings.iperfPortDesc')}
+              >
+                <InputNumber
+                  value={allSetting.iperfPort}
+                  min={1}
+                  max={65535}
+                  style={{ width: '100%' }}
+                  onChange={onNumber((v) => updateSetting({ iperfPort: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.iperfPublicEnable')}
+                description={t('pages.settings.iperfPublicEnableDesc')}
+              >
+                <Switch
+                  checked={allSetting.iperfPublicEnable}
+                  onChange={(v) => updateSetting({ iperfPublicEnable: v })}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.iperfMaxSessions')}
+                badge={
+                  <DefaultSettingTag
+                    settingKey="iperfMaxSessions"
+                    value={allSetting.iperfMaxSessions}
+                  />
+                }
+                description={t('pages.settings.iperfMaxSessionsDesc')}
+              >
+                <InputNumber
+                  value={allSetting.iperfMaxSessions}
+                  min={1}
+                  max={64}
+                  style={{ width: '100%' }}
+                  onChange={onNumber((v) => updateSetting({ iperfMaxSessions: v }))}
+                />
+              </SettingListItem>
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.iperfPublicHost')}
+                description={t('pages.settings.iperfPublicHostDesc')}
+              >
+                <Input
+                  value={allSetting.iperfPublicHost}
+                  onChange={(e) => updateSetting({ iperfPublicHost: e.target.value.trim() })}
                 />
               </SettingListItem>
             </>

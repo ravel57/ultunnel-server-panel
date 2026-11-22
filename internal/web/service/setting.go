@@ -101,6 +101,11 @@ var defaultValueMap = map[string]string{
 	"twoFactorEnable":             "false",
 	"twoFactorToken":              "",
 	"happLinkEnable":              "false",
+	"iperfEnable":                 "false",
+	"iperfPort":                   "5201",
+	"iperfPublicEnable":           "false",
+	"iperfPublicHost":             "",
+	"iperfMaxSessions":            "8",
 	"subEnable":                   "true",
 	"subJsonEnable":               "false",
 	"subJsonAutoDetect":           "false",
@@ -878,6 +883,26 @@ func (s *SettingService) GetSubJsonAlwaysArray() (bool, error) {
 
 func (s *SettingService) GetSubJsonUserAgentRegex() (string, error) {
 	return s.getString("subJsonUserAgentRegex")
+}
+
+func (s *SettingService) GetIperfEnable() (bool, error) {
+	return s.getBool("iperfEnable")
+}
+
+func (s *SettingService) GetIperfPort() (int, error) {
+	return s.getInt("iperfPort")
+}
+
+func (s *SettingService) GetIperfPublicEnable() (bool, error) {
+	return s.getBool("iperfPublicEnable")
+}
+
+func (s *SettingService) GetIperfMaxSessions() (int, error) {
+	return s.getInt("iperfMaxSessions")
+}
+
+func (s *SettingService) GetIperfPublicHost() (string, error) {
+	return s.getString("iperfPublicHost")
 }
 
 func (s *SettingService) GetSubClashAutoDetect() (bool, error) {

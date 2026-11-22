@@ -58,6 +58,21 @@ export const SCHEMAS: Record<string, unknown> = {
       "ipLimitAllowlist": {
         "type": "string"
       },
+      "iperfEnable": {
+        "type": "boolean"
+      },
+      "iperfMaxSessions": {
+        "type": "integer"
+      },
+      "iperfPort": {
+        "type": "integer"
+      },
+      "iperfPublicEnable": {
+        "type": "boolean"
+      },
+      "iperfPublicHost": {
+        "type": "string"
+      },
       "ldapAutoCreate": {
         "type": "boolean"
       },
@@ -601,6 +616,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "externalTrafficInformURI",
       "happLinkEnable",
       "ipLimitAllowlist",
+      "iperfEnable",
+      "iperfMaxSessions",
+      "iperfPort",
+      "iperfPublicEnable",
+      "iperfPublicHost",
       "ldapAutoCreate",
       "ldapAutoDelete",
       "ldapBaseDN",
@@ -847,6 +867,21 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "boolean"
       },
       "ipLimitAllowlist": {
+        "type": "string"
+      },
+      "iperfEnable": {
+        "type": "boolean"
+      },
+      "iperfMaxSessions": {
+        "type": "integer"
+      },
+      "iperfPort": {
+        "type": "integer"
+      },
+      "iperfPublicEnable": {
+        "type": "boolean"
+      },
+      "iperfPublicHost": {
         "type": "string"
       },
       "ldapAutoCreate": {
@@ -1400,6 +1435,11 @@ export const SCHEMAS: Record<string, unknown> = {
       "hasTwoFactorToken",
       "hasWarpSecret",
       "ipLimitAllowlist",
+      "iperfEnable",
+      "iperfMaxSessions",
+      "iperfPort",
+      "iperfPublicEnable",
+      "iperfPublicHost",
       "ldapAutoCreate",
       "ldapAutoDelete",
       "ldapBaseDN",
@@ -3674,6 +3714,11 @@ export const SCHEMAS: Record<string, unknown> = {
         },
         "type": "array"
       },
+      "iperfPort": {
+        "description": "IperfPort is the iperf3 server port the node advertised in its last\nheartbeat, zero when it runs none. Observed-state only, never user-edited.",
+        "example": 5201,
+        "type": "integer"
+      },
       "lastError": {
         "type": "string"
       },
@@ -3804,6 +3849,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "inboundCount",
       "inboundSyncMode",
       "inboundTags",
+      "iperfPort",
       "lastError",
       "lastHeartbeat",
       "latencyMs",

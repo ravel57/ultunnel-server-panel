@@ -202,31 +202,67 @@ func (c *naiveConn) ReaderReplaceable() bool { return c.readerReplaceable() }
 func (c *naiveConn) WriterReplaceable() bool { return c.writerReplaceable() }
 
 type naiveH2Conn struct {
+	trace         *naiveTrace
 	reader        io.Reader
 	writer        io.Writer
-	flusher       http.Flusher
+	flusher       *http.ResponseController
 	remoteAddress net.Addr
 	paddingConn
 }
 
 func (c *naiveH2Conn) Read(p []byte) (n int, err error) {
 	n, err = c.readWithPadding(c.reader, p)
+	if d := c.trace; d != nil {
+		if n > 0 && d.readBytes.Add(int64(n)) == int64(n) {
+			d.event("payload.read.first", "bytes=%d", n)
+		}
+		if err != nil {
+			d.event("payload.read.end", "error=%v", err)
+		}
+	}
 	return n, wrapError(err)
 }
 
 func (c *naiveH2Conn) Write(p []byte) (n int, err error) {
+	first := c.trace != nil && c.trace.firstWrite.CompareAndSwap(false, true)
+	if first {
+		c.trace.event("payload.write.begin", "method=Write bytes=%d", len(p))
+	}
 	n, err = c.writeChunked(c.writer, p)
+	if c.trace != nil {
+		c.trace.writeBytes.Add(int64(n))
+	}
+	if first || err != nil {
+		c.trace.event("payload.write.result", "bytes=%d error=%v", n, err)
+	}
 	if err == nil {
-		c.flusher.Flush()
+		err = c.flusher.Flush()
+		if first || err != nil {
+			c.trace.event("payload.flush", "error=%v", err)
+		}
 	}
 	return n, wrapError(err)
 }
 
 func (c *naiveH2Conn) WriteBuffer(buffer *buf.Buffer) error {
 	defer buffer.Release()
+	size := buffer.Len()
+	first := c.trace != nil && c.trace.firstWrite.CompareAndSwap(false, true)
+	if first {
+		c.trace.event("payload.write.begin", "method=WriteBuffer bytes=%d", size)
+	}
 	err := c.writeBufferWithPadding(c.writer, buffer)
+	if c.trace != nil && err == nil {
+		c.trace.writeBytes.Add(int64(size))
+	}
+	if first || err != nil {
+		c.trace.event("payload.write.result", "requested_bytes=%d error=%v", size, err)
+	}
 	if err == nil {
-		c.flusher.Flush()
+		err = c.flusher.Flush()
+		if first || err != nil {
+			c.trace.event("payload.flush", "error=%v", err)
+		}
 	}
 	return wrapError(err)
 }

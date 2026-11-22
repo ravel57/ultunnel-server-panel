@@ -84,6 +84,11 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		return nil, err
 	}
 
+	iperfPublicEnable, err := s.settingService.GetIperfPublicEnable()
+	if err != nil {
+		iperfPublicEnable = false
+	}
+
 	subClashEnable, err := s.settingService.GetSubClashEnable()
 	if err != nil {
 		return nil, err
@@ -354,6 +359,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		WithSUBJsonUserAgentRegex(subJsonUserAgentRegex),
 		WithSUBJsonAlwaysArray(subJsonAlwaysArray),
 		WithSUBJsonEnabled(subJsonEnable),
+		WithSUBSpeedtestEnabled(iperfPublicEnable),
 		WithSUBClashEnabled(subClashEnable),
 		WithSUBEncryption(Encrypt),
 		WithSUBRemarkTemplate(RemarkTemplate),

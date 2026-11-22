@@ -38,6 +38,11 @@ export class AllSetting {
   twoFactorEnable = false;
   twoFactorToken = '';
   xrayTemplateConfig = '';
+  iperfEnable = false;
+  iperfPort = 5201;
+  iperfPublicEnable = false;
+  iperfPublicHost = '';
+  iperfMaxSessions = 8;
   happLinkEnable = false;
   subEnable = true;
   subJsonEnable = false;

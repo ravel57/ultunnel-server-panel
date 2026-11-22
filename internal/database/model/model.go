@@ -887,6 +887,10 @@ type Node struct {
 	NetDown            uint64   `json:"netDown" gorm:"column:net_down" example:"2097152"`
 	LastError          string   `json:"lastError"`
 
+	// IperfPort is the iperf3 server port the node advertised in its last
+	// heartbeat, zero when it runs none. Observed-state only, never user-edited.
+	IperfPort int `json:"iperfPort" gorm:"column:iperf_port;default:0" example:"5201"`
+
 	// XrayState and XrayError are captured from the remote node's /panel/api/server/status
 	// during heartbeats. They let the central panel distinguish "panel API reachable"
 	// (status=online) from "Xray core itself has failed on the node" for monitoring.

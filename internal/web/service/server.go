@@ -39,6 +39,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/iperf"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
@@ -108,6 +109,12 @@ type Status struct {
 		Configured bool `json:"configured"`
 		Running    bool `json:"running"`
 	} `json:"amneziawg"`
+	// Iperf is the panel's own iperf3 server; masters read it from the
+	// heartbeat to know which nodes can be speed-tested.
+	Iperf struct {
+		Running bool `json:"running"`
+		Port    int  `json:"port"`
+	} `json:"iperf"`
 	PanelVersion string    `json:"panelVersion"`
 	PanelGuid    string    `json:"panelGuid"`
 	Uptime       uint64    `json:"uptime"`
@@ -767,6 +774,9 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	}
 	status.AmneziaWG.Configured = amneziawgCount > 0
 	status.AmneziaWG.Running = amneziawgnet.GetManager().HasRunning() || amneziawgkern.GetManager().HasRunning()
+
+	iperfState := iperf.GetServer().State()
+	status.Iperf.Running, status.Iperf.Port = iperfState.Running, iperfState.Port
 
 	status.PanelVersion = config.GetPanelVersion()
 	if guid, err := s.settingService.GetPanelGuid(); err == nil {

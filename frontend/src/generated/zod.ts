@@ -15,6 +15,9 @@ export type ProcessState = z.infer<typeof ProcessStateSchema>;
 export const ProtocolSchema = z.string();
 export type Protocol = z.infer<typeof ProtocolSchema>;
 
+export const SpeedtestMeasureFuncSchema = z.unknown();
+export type SpeedtestMeasureFunc = z.infer<typeof SpeedtestMeasureFuncSchema>;
+
 export const addrFamilySchema = z.number().int();
 export type addrFamily = z.infer<typeof addrFamilySchema>;
 
@@ -45,6 +48,11 @@ export const AllSettingSchema = z.object({
   externalTrafficInformURI: z.string(),
   happLinkEnable: z.boolean(),
   ipLimitAllowlist: z.string(),
+  iperfEnable: z.boolean(),
+  iperfMaxSessions: z.number().int(),
+  iperfPort: z.number().int(),
+  iperfPublicEnable: z.boolean(),
+  iperfPublicHost: z.string(),
   ldapAutoCreate: z.boolean(),
   ldapAutoDelete: z.boolean(),
   ldapBaseDN: z.string(),
@@ -237,6 +245,11 @@ export const AllSettingViewSchema = z.object({
   hasTwoFactorToken: z.boolean(),
   hasWarpSecret: z.boolean(),
   ipLimitAllowlist: z.string(),
+  iperfEnable: z.boolean(),
+  iperfMaxSessions: z.number().int(),
+  iperfPort: z.number().int(),
+  iperfPublicEnable: z.boolean(),
+  iperfPublicHost: z.string(),
   ldapAutoCreate: z.boolean(),
   ldapAutoDelete: z.boolean(),
   ldapBaseDN: z.string(),
@@ -903,6 +916,7 @@ export const NodeSchema = z.object({
   inboundCount: z.number().int(),
   inboundSyncMode: z.enum(['all', 'selected']),
   inboundTags: z.array(z.string()),
+  iperfPort: z.number().int(),
   lastError: z.string(),
   lastHeartbeat: z.number().int(),
   latencyMs: z.number().int(),

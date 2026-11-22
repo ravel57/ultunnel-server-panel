@@ -73,15 +73,19 @@ func (r *SocksRelay) DialTCP(ctx context.Context, user string, target *Address) 
 		conn.Close()
 		return nil, ErrInvalidAddr
 	}
+	traceRelay(ctx, "connect.begin", target.String(), nil)
 	if _, err := conn.Write(req); err != nil {
+		traceRelay(ctx, "connect.write_error", target.String(), err)
 		conn.Close()
 		return nil, fmt.Errorf("tuic socks: send CONNECT request: %w", err)
 	}
 
 	if _, err := readSocks5Reply(conn); err != nil {
+		traceRelay(ctx, "connect.reply", target.String(), err)
 		conn.Close()
 		return nil, err
 	}
+	traceRelay(ctx, "connect.reply", target.String(), nil)
 
 	_ = conn.SetDeadline(time.Time{})
 	if err := ctx.Err(); err != nil {
@@ -94,26 +98,34 @@ func (r *SocksRelay) DialTCP(ctx context.Context, user string, target *Address) 
 
 func (r *SocksRelay) dialAuthenticated(ctx context.Context, user string) (net.Conn, error) {
 	if r.Gate != nil {
+		traceRelay(ctx, "gate.begin", r.Addr, nil)
 		waiting, cancel := context.WithTimeout(ctx, relayOpenTimeout)
 		release, err := r.Gate.acquire(waiting, r.InboundID, user)
 		cancel()
+		traceRelay(ctx, "gate.end", r.Addr, err)
 		if err != nil {
 			return nil, err
 		}
 		defer release()
 	}
 	dialer := net.Dialer{Timeout: 10 * time.Second}
+	traceRelay(ctx, "socket.begin", r.Addr, nil)
 	conn, err := dialer.DialContext(ctx, "tcp", r.Addr)
 	if err != nil {
+		traceRelay(ctx, "socket.end", r.Addr, err)
 		return nil, fmt.Errorf("tuic socks: dial relay %s: %w", r.Addr, err)
 	}
+	traceRelay(ctx, "socket.end", conn.LocalAddr().String()+"->"+conn.RemoteAddr().String(), nil)
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	traceRelay(ctx, "auth.begin", r.Addr, nil)
 	if err := socks5Handshake(conn, user, r.Password); err != nil {
+		traceRelay(ctx, "auth.end", r.Addr, err)
 		_ = conn.Close()
 		return nil, err
 	}
+	traceRelay(ctx, "auth.end", r.Addr, nil)
 	if err := ctx.Err(); err != nil {
 		_ = conn.Close()
 		return nil, err

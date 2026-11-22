@@ -11,6 +11,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/cronspec"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
 )
 
 type Msg struct {
@@ -82,6 +83,12 @@ type AllSetting struct {
 
 	OutboundDownThreshold int `json:"outboundDownThreshold" form:"outboundDownThreshold" validate:"gte=1,lte=100"`
 	NodeDownThreshold     int `json:"nodeDownThreshold" form:"nodeDownThreshold" validate:"gte=1,lte=100"`
+
+	IperfEnable       bool   `json:"iperfEnable" form:"iperfEnable"`
+	IperfPort         int    `json:"iperfPort" form:"iperfPort"`
+	IperfPublicEnable bool   `json:"iperfPublicEnable" form:"iperfPublicEnable"`
+	IperfPublicHost   string `json:"iperfPublicHost" form:"iperfPublicHost"`
+	IperfMaxSessions  int    `json:"iperfMaxSessions" form:"iperfMaxSessions"`
 
 	TimeLocation    string `json:"timeLocation" form:"timeLocation"`
 	TwoFactorEnable bool   `json:"twoFactorEnable" form:"twoFactorEnable"`
@@ -301,6 +308,18 @@ func (s *AllSetting) CheckValid() error {
 		return common.NewError("Sub and Web could not use same ip:port, ", s.SubListen, ":", s.SubPort, " & ", s.WebListen, ":", s.WebPort)
 	}
 
+	if s.IperfEnable || s.IperfPublicEnable {
+		if err := s.checkIperfPorts(); err != nil {
+			return err
+		}
+	}
+
+	if s.IperfPublicHost != "" {
+		if _, err := netsafe.NormalizeHost(s.IperfPublicHost); err != nil {
+			return common.NewError("iperf public host is not a valid host name or IP:", s.IperfPublicHost)
+		}
+	}
+
 	if s.WebCertFile != "" || s.WebKeyFile != "" {
 		_, err := tls.LoadX509KeyPair(s.WebCertFile, s.WebKeyFile)
 		if err != nil {
@@ -393,6 +412,27 @@ func (s *AllSetting) CheckValid() error {
 	return nil
 }
 
+// checkIperfPorts keeps the iperf3 ports valid and off the panel's own: the server
+// uses iperfPort, and public client sessions use the iperfMaxSessions ports after it.
+func (s *AllSetting) checkIperfPorts() error {
+	last := s.IperfPort
+	if s.IperfPublicEnable {
+		if s.IperfMaxSessions < 1 || s.IperfMaxSessions > MaxIperfSessions {
+			return common.NewError("iperf max sessions must be between 1 and", MaxIperfSessions)
+		}
+		last += s.IperfMaxSessions
+	}
+	if s.IperfPort < 1 || last > math.MaxUint16 {
+		return common.NewError("iperf port range must stay within 1-65535:", s.IperfPort, "-", last)
+	}
+	for _, p := range []int{s.WebPort, s.SubPort} {
+		if p >= s.IperfPort && p <= last {
+			return common.NewError("iperf port range", s.IperfPort, "-", last, "must not include the web or sub port:", p)
+		}
+	}
+	return nil
+}
+
 // listenAddressesConflict reports whether two listen addresses on the same port
 // would collide at bind time. A wildcard listen ("", "0.0.0.0", "::") overlaps
 // every address, so it conflicts with anything on that port; two specific
@@ -413,6 +453,9 @@ func isWildcardListen(listen string) bool {
 	}
 	return false
 }
+
+// MaxIperfSessions bounds the iperf3 ports one panel opens for public clients.
+const MaxIperfSessions = 64
 
 type HostGroup struct {
 	GroupId    string   `json:"groupId"`

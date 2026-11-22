@@ -1,0 +1,346 @@
+openapi: 3.1.0
+info:
+  title: Panel speed-test API (iperf3)
+  version: 1.0.0
+  description: |
+    Public, unauthenticated API served by the panel's **subscription server**
+    (the same host and port that serves subscription links). It is mounted under
+    the configured subscription path (`subPath`, default `/sub/`) and exists only
+    while the panel setting **Public speed test** (`iperfPublicEnable`) is on.
+
+    ## Where to send requests
+
+    There is **one API per panel**, not one per VPN server: it lives on the panel's
+    subscription server, and what it measures is the link to that panel's host.
+
+    The app derives the base URL from the **subscription URL it imported the
+    profiles from** (the link the user was given), by dropping the last path segment
+    (the subscription id):
+
+    ```
+    subscription URL  https://sub.example.com:19922/sub/AbC123xyz
+    base URL          https://sub.example.com:19922/sub
+    session request   POST https://sub.example.com:19922/sub/speedtest/iperf/session
+    ```
+
+    An app that connects from raw configs and has no subscription link keeps the
+    base URL itself, entered once per panel (or taken from the app's own server
+    directory): `<scheme>://<host>[:<port>]<subPath>` without a trailing slash, for
+    example `https://xui.poland-new.example.com/sub`. A VPN server address from a
+    config is **not** the panel address, so it cannot be used to derive it.
+
+    The endpoints are mounted next to **every** subscription path the panel serves
+    (raw `/sub/`, JSON, Clash, Mihomo and their aliases), so the rule is the same
+    whichever format the link uses. Use the URL as the app received it, including
+    scheme, port and path: if the operator publishes the subscription through a
+    proxy or another domain, that is the right base. A profile that came from
+    several panels needs one subscription URL per panel, so store it with the
+    profile; a bare VPN server address is not enough.
+
+    The `host` returned by the session call is where to point iperf3. It is the
+    host the request arrived on unless the operator pinned a public host, so it can
+    differ from the API host.
+
+    ## Client flow (VPN app → panel)
+
+    1. `POST /speedtest/iperf/session`. The panel starts a **one-shot iperf3 server
+       on its own free port** for you and returns `host`, `port` and
+       `expiresInSeconds`.
+    2. Within `expiresInSeconds`, run your own iperf3 client against `host:port`:
+       - download: `iperf3 -c <host> -p <port> -R -J`
+       - upload:   `iperf3 -c <host> -p <port> -J`
+    3. Read the result from iperf3's JSON: `end.sum_received.bits_per_second`
+       is the real throughput (the receiving side's figure).
+
+    A session serves **one client and one test**. The server exits when that
+    client disconnects, and is killed after `expiresInSeconds` (60) whether or not
+    it was used, so a test cannot run longer than that. Run download and upload in
+    **one** iperf3 run if you need both (`--bidir`), or request a second session.
+
+    Many clients can measure at the same time, each on its own port. They share the
+    panel's bandwidth, so concurrent results are lower than the link's real speed.
+    The number of parallel sessions is capped by the panel setting; beyond it the
+    call returns `429` with `Retry-After`.
+
+    The session ports are separate from the HTTP port and must be reachable from
+    clients (firewall). If the subscription domain sits behind a CDN that does not
+    proxy raw TCP, the operator sets **Public iPerf3 host** and `host` reflects it.
+
+    ## Panel-to-node measurement
+
+    `GET /speedtest/servers` and `POST /speedtest/servers/{id}/run` make the
+    **panel itself** measure its link to a node's iperf3 server and return the
+    numbers. They do not measure the caller's connection.
+
+    ## Conventions
+
+    - Every response is JSON and sent with `Cache-Control: no-cache, no-store`.
+    - Errors are `{"error": "<message>"}` with the status codes listed per operation.
+    - There is no authentication, no CORS headers and no API versioning.
+servers:
+  - url: https://{host}{subPath}
+    description: Subscription server; the base URL is the subscription link without its id.
+    variables:
+      host:
+        default: panel.example.com
+        description: Host (and port, if not 443) of the subscription server.
+      subPath:
+        default: /sub
+        description: Path of whichever subscription link the app holds (raw, JSON or Clash), without the trailing slash and the subscription id.
+tags:
+  - name: iperf
+    description: Where a client points its own iperf3.
+  - name: panel-to-node
+    description: Measurements the panel runs itself against node iperf3 servers.
+paths:
+  /speedtest/iperf/session:
+    post:
+      tags: [iperf]
+      operationId: openIperfSession
+      summary: Open a one-shot iperf3 server for this client
+      description: |
+        Starts an `iperf3 -s -1` on a free port and returns where to reach it.
+        Not idempotent: every call opens a new session and takes a slot until the
+        client finishes or the session expires, so call it once per test, right
+        before connecting. `host` is the configured public host if the operator
+        set one, otherwise the host the request arrived on.
+      responses:
+        '200':
+          description: Session opened.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IperfSession'
+              example:
+                host: panel.example.com
+                port: 5203
+                expiresInSeconds: 60
+        '429':
+          description: Every session slot is in use. Retry later.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+                example: 10
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: all speed test slots are in use, try again shortly
+        '503':
+          description: iperf3 is not installed on the panel. Do not retry in a tight loop.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: iperf3 is unavailable on this panel
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /speedtest/servers:
+    get:
+      tags: [panel-to-node]
+      operationId: listSpeedtestServers
+      summary: List nodes the panel can measure against
+      description: |
+        Nodes that are enabled, online and run an iperf3 server. Only `id` and
+        `name` are exposed. The list is empty when there are none.
+      responses:
+        '200':
+          description: Servers available for a panel-to-node measurement.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [servers]
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SpeedtestServer'
+              example:
+                servers:
+                  - id: 3
+                    name: de-fra-1
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /speedtest/servers/{id}/run:
+    post:
+      tags: [panel-to-node]
+      operationId: runSpeedtest
+      summary: Measure the panel's link to a node
+      description: |
+        Runs one upload and one download test of `duration` seconds each between
+        the panel and the node's iperf3 server, so the call blocks for roughly
+        `2 × duration` seconds plus a few seconds of overhead. Set a client timeout
+        of at least 40 s.
+
+        To bound the load anonymous callers can create, a successful result is
+        replayed for **30 seconds** per server and duration (`cached: true`, with
+        the original `measuredAt`), and only one test per node runs at a time.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Server id from `GET /speedtest/servers`.
+          schema:
+            type: integer
+            minimum: 1
+        - name: duration
+          in: query
+          required: false
+          description: Seconds per direction.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 5
+      responses:
+        '200':
+          description: Measurement result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeedtestResult'
+              example:
+                server:
+                  id: 3
+                  name: de-fra-1
+                durationSeconds: 5
+                uploadMbps: 412.7
+                downloadMbps: 655.3
+                uploadRetransmits: 3
+                measuredAt: 1700000000
+                cached: false
+        '400':
+          description: '`duration` is not an integer from 1 to 10.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: duration must be between 1 and 10 seconds
+        '404':
+          description: |
+            No such server, or it is currently disabled, offline or without an
+            iperf3 server. A non-numeric `id` also gives 404.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: speed test server not found
+        '429':
+          description: A test to this node is already running.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+                example: 30
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: a speed test to this server is already running
+        '502':
+          description: The measurement failed (node unreachable, iperf3 error). Details are only in the panel log.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: speed test failed
+        '503':
+          description: iperf3 is not installed on the panel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: speed test is unavailable on this panel
+components:
+  responses:
+    InternalError:
+      description: Unexpected panel error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: internal error
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    IperfSession:
+      type: object
+      required: [host, port, expiresInSeconds]
+      properties:
+        host:
+          type: string
+          description: Host name or IP address to pass to `iperf3 -c`. IPv6 is returned without brackets.
+          example: panel.example.com
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: TCP port of your one-shot iperf3 server (`iperf3 -p`).
+          example: 5203
+        expiresInSeconds:
+          type: integer
+          description: The server is killed after this many seconds even if unused.
+          example: 60
+    SpeedtestServer:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          example: 3
+        name:
+          type: string
+          example: de-fra-1
+    SpeedtestResult:
+      type: object
+      required:
+        - server
+        - durationSeconds
+        - uploadMbps
+        - downloadMbps
+        - uploadRetransmits
+        - measuredAt
+        - cached
+      properties:
+        server:
+          $ref: '#/components/schemas/SpeedtestServer'
+        durationSeconds:
+          type: integer
+          description: Seconds each direction ran for.
+          example: 5
+        uploadMbps:
+          type: number
+          description: Panel to node, megabits per second, as seen by the receiver.
+          example: 412.7
+        downloadMbps:
+          type: number
+          description: Node to panel, megabits per second, as seen by the receiver.
+          example: 655.3
+        uploadRetransmits:
+          type: integer
+          description: TCP retransmits in the upload direction; 0 where the platform does not report them.
+          example: 3
+        measuredAt:
+          type: integer
+          format: int64
+          description: Unix time in seconds when the test really ran.
+          example: 1700000000
+        cached:
+          type: boolean
+          description: True when this is a replay of a result younger than 30 seconds.
