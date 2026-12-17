@@ -30,8 +30,18 @@ const speedtestSessionRetryAfter = "10"
 // registerSpeedtestRoutes mounts the unauthenticated speed-test API on g:
 // POST speedtest/iperf/session (a one-shot iperf3 server for the caller), GET speedtest/servers
 // and POST speedtest/servers/:id/run (panel-to-node measurement).
-func registerSpeedtestRoutes(g *gin.RouterGroup, st speedtester, requestHost func(*gin.Context) string) {
-	gSpeed := g.Group("speedtest", setNoCacheHeaders)
+func registerSpeedtestRoutes(g *gin.RouterGroup, st speedtester, requestHost func(*gin.Context) string, isEnabled ...func() bool) {
+	var check func() bool
+	if len(isEnabled) > 0 {
+		check = isEnabled[0]
+	}
+	gSpeed := g.Group("speedtest", setNoCacheHeaders, func(c *gin.Context) {
+		if check != nil && !check() {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		c.Next()
+	})
 	gSpeed.POST("iperf/session", func(c *gin.Context) {
 		session, err := st.OpenIperfSession(requestHost(c))
 		switch {

@@ -15,8 +15,11 @@ import (
 var ErrSessionsBusy = errors.New("all iperf3 test slots are in use")
 
 const (
+	// LoopbackBindHost is the dedicated loopback IP used for tunnel-only iperf3 sessions.
+	// On Linux, all of 127.0.0.0/8 is natively routed to lo without creating a dummy device.
+	LoopbackBindHost = "127.0.0.2"
 	// A hard cap: a client that never connects, or never stops, is cut off here.
-	sessionLifetime = 60 * time.Second
+	sessionLifetime = 35 * time.Second
 	// iperf3 binds within milliseconds; an exit this early means it could not start.
 	sessionStartupGrace = 200 * time.Millisecond
 )
@@ -61,6 +64,12 @@ func GetSessions() *Sessions {
 // Open starts a one-shot server on the first free port of base+1..base+maxSessions.
 // The server exits after one client finishes, or when its lifetime runs out.
 func (s *Sessions) Open(base, maxSessions int) (Session, error) {
+	return s.OpenOn(base, maxSessions, "")
+}
+
+// OpenOn starts a one-shot server bound to bindHost (or all interfaces when empty)
+// on the first free port of base+1..base+maxSessions.
+func (s *Sessions) OpenOn(base, maxSessions int, bindHost string) (Session, error) {
 	if base < 1 || maxSessions < 1 || base+maxSessions > 65535 {
 		return Session{}, fmt.Errorf("invalid iperf3 session range: base %d, %d sessions", base, maxSessions)
 	}
@@ -72,10 +81,10 @@ func (s *Sessions) Open(base, maxSessions int) (Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for port := base + 1; port <= base+maxSessions; port++ {
-		if _, taken := s.active[port]; taken || !portIsFree(port) {
+		if _, taken := s.active[port]; taken || !portIsFree(bindHost, port) {
 			continue
 		}
-		if err := s.startLocked(bin, port); err != nil {
+		if err := s.startLocked(bin, bindHost, port); err != nil {
 			return Session{}, err
 		}
 		return Session{Port: port, ExpiresIn: s.ttl}, nil
@@ -83,8 +92,13 @@ func (s *Sessions) Open(base, maxSessions int) (Session, error) {
 	return Session{}, ErrSessionsBusy
 }
 
-func (s *Sessions) startLocked(bin string, port int) error {
-	cmd := exec.CommandContext(context.Background(), bin, "-s", "-1", "-p", strconv.Itoa(port))
+func (s *Sessions) startLocked(bin, bindHost string, port int) error {
+	args := []string{"-s", "-1"}
+	if bindHost != "" {
+		args = append(args, "-B", bindHost)
+	}
+	args = append(args, "-p", strconv.Itoa(port))
+	cmd := exec.CommandContext(context.Background(), bin, args...)
 	bindToParent(cmd)
 	stderr := &tailBuffer{limit: 512}
 	cmd.Stderr = stderr
@@ -139,8 +153,12 @@ func (s *Sessions) StopAll() {
 	}
 }
 
-func portIsFree(port int) bool {
-	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+func portIsFree(bindHost string, port int) bool {
+	addr := ":" + strconv.Itoa(port)
+	if bindHost != "" {
+		addr = net.JoinHostPort(bindHost, strconv.Itoa(port))
+	}
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		return false
 	}

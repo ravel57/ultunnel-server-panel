@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"os/exec"
@@ -15,6 +16,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/iperf"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
+	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
 type measureCall struct {
@@ -323,5 +326,37 @@ func TestSpeedtestOpenIperfSessionWithoutIperf3(t *testing.T) {
 	t.Setenv("PATH", "")
 	if _, err := svc.OpenIperfSession("h"); !errors.Is(err, ErrSpeedtestIperfUnavailable) {
 		t.Fatalf("err = %v, want ErrSpeedtestIperfUnavailable", err)
+	}
+}
+
+func TestInjectSpeedtestLoopbackRoutingUsesDedicatedOutbound(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	saveTestSetting(t, "iperfPublicEnable", "true")
+	saveTestSetting(t, "iperfPublicHost", "127.0.0.2")
+	saveTestSetting(t, "iperfPort", "5201")
+	saveTestSetting(t, "iperfMaxSessions", "16")
+
+	cfg := &xray.Config{
+		OutboundConfigs: json_util.RawMessage(`[{"protocol":"freedom","tag":"direct","settings":{"finalRules":[{"action":"block","ip":["geoip:private"]},{"action":"allow"}]}}]`),
+		RouterConfig:    json_util.RawMessage(`{"rules":[{"type":"field","ip":["geoip:private"],"outboundTag":"blocked"}]}`),
+	}
+	(&XrayService{}).injectSpeedtestLoopbackRouting(cfg)
+
+	var outbounds []map[string]any
+	if err := json.Unmarshal(cfg.OutboundConfigs, &outbounds); err != nil {
+		t.Fatal(err)
+	}
+	if len(outbounds) != 2 || outbounds[1]["tag"] != SpeedtestLoopbackOutboundTag {
+		t.Fatalf("expected dedicated %q outbound, got %v", SpeedtestLoopbackOutboundTag, outbounds)
+	}
+
+	var routing struct {
+		Rules []map[string]any `json:"rules"`
+	}
+	if err := json.Unmarshal(cfg.RouterConfig, &routing); err != nil {
+		t.Fatal(err)
+	}
+	if len(routing.Rules) != 2 || routing.Rules[0]["outboundTag"] != SpeedtestLoopbackOutboundTag || routing.Rules[0]["port"] != "5202-5217" {
+		t.Fatalf("unexpected routing rules: %+v", routing.Rules)
 	}
 }

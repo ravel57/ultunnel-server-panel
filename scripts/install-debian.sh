@@ -97,7 +97,7 @@ tar -xzf "$ARCHIVE" -C "$TMP" || die "cannot extract $ARCHIVE"
 info "Installing base packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq cron curl tar tzdata socat ca-certificates openssl sqlite3 iproute2 jq > /dev/null
+apt-get install -y -qq cron curl tar tzdata socat ca-certificates openssl sqlite3 iproute2 jq iperf3 > /dev/null
 
 # --- stop this instance only, keep files the admin added to bin/ ------------
 custom_bin=""
@@ -314,6 +314,17 @@ if [[ -z "$sub_port" ]]; then
     sub_port="${XUI_SUB_PORT:-$(random_port)}"
     valid_port "$sub_port" || die "invalid XUI_SUB_PORT '$sub_port'"
     sql "INSERT INTO settings(key, value) VALUES('subPort', '$sub_port')"
+fi
+
+# Auto-configure tunnel-only loopback speedtest (127.0.0.2) unless explicitly customized.
+iperf_pub="$(sql "SELECT value FROM settings WHERE key='iperfPublicEnable'")"
+if [[ -z "$iperf_pub" ]]; then
+    sql "INSERT INTO settings(key, value) VALUES('iperfPublicEnable', 'true')"
+fi
+iperf_host="$(sql "SELECT value FROM settings WHERE key='iperfPublicHost'")"
+if [[ -z "$iperf_host" ]]; then
+    sql "DELETE FROM settings WHERE key='iperfPublicHost'"
+    sql "INSERT INTO settings(key, value) VALUES('iperfPublicHost', '127.0.0.2')"
 fi
 
 api_port="${XUI_API_PORT:-$(free_port_from 62790)}"

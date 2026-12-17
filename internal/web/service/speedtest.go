@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,9 +39,22 @@ type SpeedtestServer struct {
 
 // IperfSession is a one-shot iperf3 server opened for a single VPN client.
 type IperfSession struct {
-	Host             string `json:"host" example:"panel.example.com"`
+	Host             string `json:"host" example:"127.0.0.2"`
 	Port             int    `json:"port" example:"5203"`
 	ExpiresInSeconds int    `json:"expiresInSeconds" example:"60"`
+}
+
+// SpeedtestStatus describes the panel's speedtest readiness and public endpoint.
+type SpeedtestStatus struct {
+	Enabled         bool   `json:"enabled"`
+	SubEnabled      bool   `json:"subEnabled"`
+	IperfInstalled  bool   `json:"iperfInstalled"`
+	PublicBaseUrl   string `json:"publicBaseUrl"`
+	IperfHost       string `json:"iperfHost"`
+	LoopbackMode    bool   `json:"loopbackMode"`
+	PortStart       int    `json:"portStart"`
+	PortEnd         int    `json:"portEnd"`
+	RestartRequired bool   `json:"restartRequired,omitempty"`
 }
 
 // SpeedtestResult is one panel-to-node measurement. Cached results are replays
@@ -178,9 +193,80 @@ func (s *SpeedtestService) release(nodeID int) {
 	delete(s.running, nodeID)
 }
 
+func IsLoopbackHost(host string) bool {
+	ip := net.ParseIP(strings.Trim(strings.TrimSpace(host), "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// GetSpeedtestStatus reports the current speedtest configuration and canonical public base URL.
+func (s *SpeedtestService) GetSpeedtestStatus(requestHost string) (SpeedtestStatus, error) {
+	settings := &SettingService{}
+	enabled, _ := settings.GetIperfPublicEnable()
+	subEnabled, _ := settings.GetSubEnable()
+	basePort, _ := settings.GetIperfPort()
+	maxSessions, _ := settings.GetIperfMaxSessions()
+	iperfHost, _ := settings.GetIperfPublicHost()
+	_, binErr := iperf.LookupBinary()
+
+	publicBase := ""
+	if subURI, _ := settings.GetSubURI(); strings.TrimSpace(subURI) != "" {
+		publicBase = strings.TrimRight(strings.TrimSpace(subURI), "/")
+	} else {
+		base := settings.BuildSubURIBase(requestHost)
+		subPath, _ := settings.GetSubPath()
+		publicBase = strings.TrimRight(base+subPath, "/")
+	}
+
+	return SpeedtestStatus{
+		Enabled:        enabled,
+		SubEnabled:     subEnabled,
+		IperfInstalled: binErr == nil,
+		PublicBaseUrl:  publicBase,
+		IperfHost:      iperfHost,
+		LoopbackMode:   IsLoopbackHost(iperfHost),
+		PortStart:      basePort + 1,
+		PortEnd:        basePort + maxSessions,
+	}, nil
+}
+
+func preferredLoopbackBindHost() string {
+	if l, err := net.Listen("tcp", net.JoinHostPort(iperf.LoopbackBindHost, "0")); err == nil {
+		_ = l.Close()
+		return iperf.LoopbackBindHost
+	}
+	return "127.0.0.1"
+}
+
+// AutoConfigureSpeedtest enables public iperf3 sessions in loopback mode (127.0.0.2 on Linux)
+// and ensures subscription server is enabled so clients can reach /speedtest/iperf/session.
+func (s *SpeedtestService) AutoConfigureSpeedtest(requestHost string) (SpeedtestStatus, error) {
+	settings := &SettingService{}
+	wasSubEnabled, _ := settings.GetSubEnable()
+
+	if err := settings.saveSetting("iperfPublicEnable", "true"); err != nil {
+		return SpeedtestStatus{}, err
+	}
+	if err := settings.saveSetting("subEnable", "true"); err != nil {
+		return SpeedtestStatus{}, err
+	}
+	currentHost, _ := settings.GetIperfPublicHost()
+	if strings.TrimSpace(currentHost) == "" {
+		if err := settings.saveSetting("iperfPublicHost", preferredLoopbackBindHost()); err != nil {
+			return SpeedtestStatus{}, err
+		}
+	}
+
+	status, err := s.GetSpeedtestStatus(requestHost)
+	if err != nil {
+		return SpeedtestStatus{}, err
+	}
+	status.RestartRequired = !wasSubEnabled
+	return status, nil
+}
+
 // OpenIperfSession starts a one-shot iperf3 server for the caller and says where
-// to reach it. requestHost, the host the client reached the subscription server
-// on, is used unless the operator pinned a public host.
+// to reach it. When iperfPublicHost is a loopback IP (e.g. 127.0.0.2), iperf3 binds
+// only to that loopback address so no firewall ports need to be opened publicly.
 func (s *SpeedtestService) OpenIperfSession(requestHost string) (IperfSession, error) {
 	settings := &SettingService{}
 	base, err := settings.GetIperfPort()
@@ -195,14 +281,18 @@ func (s *SpeedtestService) OpenIperfSession(requestHost string) (IperfSession, e
 	if err != nil {
 		return IperfSession{}, err
 	}
-	if host == "" {
+	bindHost := ""
+	if IsLoopbackHost(host) {
+		bindHost = strings.Trim(strings.TrimSpace(host), "[]")
+		host = bindHost
+	} else if host == "" {
 		host = requestHost
 	}
 	if host == "" {
 		return IperfSession{}, ErrSpeedtestIperfUnavailable
 	}
 
-	session, err := s.sessions.Open(base, maxSessions)
+	session, err := s.sessions.OpenOn(base, maxSessions, bindHost)
 	switch {
 	case err == nil:
 		return IperfSession{Host: host, Port: session.Port, ExpiresInSeconds: int(session.ExpiresIn / time.Second)}, nil

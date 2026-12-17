@@ -493,9 +493,98 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		injectNodeEgresses(xrayConfig, nodes)
 	}
 
+	s.injectSpeedtestLoopbackRouting(xrayConfig)
+
 	xrayConfig.RouterConfig = dropRefusedScript(xrayConfig.RouterConfig, "routing", routingScriptRefused)
 	xrayConfig.DNSConfig = dropRefusedScript(xrayConfig.DNSConfig, "dns", dnsScriptRefused)
 	return xrayConfig, nil
+}
+
+// SpeedtestLoopbackOutboundTag is the dedicated freedom outbound injected for
+// loopback-bound iperf3 speedtest sessions so they are not blocked by the
+// hardened finalRules (block geoip:private) on the stock direct outbound.
+const SpeedtestLoopbackOutboundTag = "speedtest-loopback"
+
+// injectSpeedtestLoopbackRouting injects a dedicated loopback-only freedom
+// outbound and prepends a narrow TCP allow rule ahead of geoip:private so VPN
+// clients can reach the panel's loopback-bound iperf3 session pool
+// (e.g. 127.0.0.2:5202-5217) without exposing ports publicly.
+func (s *XrayService) injectSpeedtestLoopbackRouting(cfg *xray.Config) {
+	enabled, err := s.settingService.GetIperfPublicEnable()
+	if err != nil || !enabled {
+		return
+	}
+	host, err := s.settingService.GetIperfPublicHost()
+	if err != nil || !IsLoopbackHost(host) {
+		return
+	}
+	base, err := s.settingService.GetIperfPort()
+	if err != nil || base < 1 {
+		return
+	}
+	maxSessions, err := s.settingService.GetIperfMaxSessions()
+	if err != nil || maxSessions < 1 || base+maxSessions > 65535 {
+		return
+	}
+	loopbackIP := strings.Trim(strings.TrimSpace(host), "[]")
+	loopbackCIDR := loopbackIP + "/32"
+
+	var outbounds []map[string]any
+	if len(cfg.OutboundConfigs) > 0 {
+		if err := json.Unmarshal(cfg.OutboundConfigs, &outbounds); err != nil {
+			logger.Warning("speedtest loopback: outbounds section is unparsable, skipping injection:", err)
+			return
+		}
+	}
+	hasOutbound := false
+	for _, ob := range outbounds {
+		if tag, _ := ob["tag"].(string); tag == SpeedtestLoopbackOutboundTag {
+			hasOutbound = true
+			break
+		}
+	}
+	if !hasOutbound {
+		outbounds = append(outbounds, map[string]any{
+			"protocol": "freedom",
+			"tag":      SpeedtestLoopbackOutboundTag,
+			"settings": map[string]any{
+				"finalRules": []any{
+					map[string]any{"action": "allow", "ip": []any{loopbackCIDR}},
+					map[string]any{"action": "block"},
+				},
+			},
+		})
+		newOutbounds, err := json.Marshal(outbounds)
+		if err != nil {
+			logger.Warning("speedtest loopback: failed to rebuild outbounds section, skipping injection:", err)
+			return
+		}
+		cfg.OutboundConfigs = json_util.RawMessage(newOutbounds)
+	}
+
+	routing := map[string]any{}
+	if len(cfg.RouterConfig) > 0 {
+		if err := json.Unmarshal(cfg.RouterConfig, &routing); err != nil {
+			logger.Warning("speedtest loopback: routing section is unparsable, skipping injection:", err)
+			return
+		}
+	}
+	rules, _ := routing["rules"].([]any)
+	rule := map[string]any{
+		"type":        "field",
+		"ruleTag":     SpeedtestLoopbackOutboundTag,
+		"ip":          []any{loopbackCIDR},
+		"port":        fmt.Sprintf("%d-%d", base+1, base+maxSessions),
+		"network":     "tcp",
+		"outboundTag": SpeedtestLoopbackOutboundTag,
+	}
+	routing["rules"] = append([]any{rule}, rules...)
+	newRouting, err := json.Marshal(routing)
+	if err != nil {
+		logger.Warning("speedtest loopback: failed to rebuild routing section, skipping injection:", err)
+		return
+	}
+	cfg.RouterConfig = json_util.RawMessage(newRouting)
 }
 
 // PanelEgressInboundTag is the tag of the loopback SOCKS inbound injected into
