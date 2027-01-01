@@ -89,9 +89,16 @@ export function canEnableStream(values: { protocol: string }): boolean {
 // Xray, so the Xray sniffing block does not apply to either. Every other
 // inbound supports sniffing.
 export function canEnableSniffing(values: { protocol: string }): boolean {
-  return !['mtproto', 'amneziawg', 'tuic', 'anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(
-    values.protocol,
-  );
+  return ![
+    'mtproto',
+    'amneziawg',
+    'tuic',
+    'anytls',
+    'shadowtls',
+    'trusttunnel',
+    'naive',
+    'olcrtc',
+  ].includes(values.protocol);
 }
 
 // Vision seed applies only when XTLS Vision (TCP/TLS) flow is selected

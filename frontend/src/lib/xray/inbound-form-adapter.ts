@@ -283,6 +283,7 @@ function clientSchemaForProtocol(protocol: string): z.ZodType | null {
     case 'shadowtls':
     case 'trusttunnel':
     case 'naive':
+    case 'olcrtc':
     case 'trojan':
       return TrojanClientSchema;
     case 'shadowsocks':

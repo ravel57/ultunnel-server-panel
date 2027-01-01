@@ -266,6 +266,12 @@ export class RandomUtil {
     }
   }
 
+  static randomHex(length: number): string {
+    return Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+  }
+
   static randomBase64(length: number = 16): string {
     const array = new Uint8Array(length);
     window.crypto.getRandomValues(array);

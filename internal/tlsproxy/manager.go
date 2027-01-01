@@ -7,17 +7,24 @@ import (
 	"os"
 	"sync"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
 
+type runningProxy interface {
+	Running() bool
+	Close() error
+}
+
 type managed struct {
-	server      *Server
+	server      runningProxy
 	fingerprint [32]byte
 }
 type Manager struct {
-	mu      sync.Mutex
-	servers map[int]managed
+	mu             sync.Mutex
+	servers        map[int]managed
+	pendingTraffic []*xray.ClientTraffic
 }
 
 var global = &Manager{servers: make(map[int]managed)}
@@ -43,15 +50,25 @@ func (m *Manager) ensure(inst Instance) error {
 		}
 	}
 	fingerprint := sha256.Sum256(raw)
-	if previous, ok := m.servers[inst.ID]; ok && previous.fingerprint == fingerprint && previous.server.running.Load() {
+	if previous, ok := m.servers[inst.ID]; ok && previous.fingerprint == fingerprint && previous.server.Running() {
 		return nil
 	}
 	m.remove(inst.ID)
-	relay := &tuic.SocksRelay{Addr: fmt.Sprintf("127.0.0.1:%d", inst.RelayPort()), Password: tuic.SocksPassword()}
-	server := NewServer(inst, relay)
-	if err := server.Start(); err != nil {
-		_ = server.Close()
-		return err
+	var server runningProxy
+	if inst.Protocol == model.OLCRTC {
+		var err error
+		server, err = startOLCRTC(inst)
+		if err != nil {
+			return err
+		}
+	} else {
+		relay := &tuic.SocksRelay{Addr: fmt.Sprintf("127.0.0.1:%d", inst.RelayPort()), Password: tuic.SocksPassword()}
+		tlsServer := NewServer(inst, relay)
+		if err := tlsServer.Start(); err != nil {
+			_ = tlsServer.Close()
+			return err
+		}
+		server = tlsServer
 	}
 	if m.servers == nil {
 		m.servers = make(map[int]managed)
@@ -62,6 +79,9 @@ func (m *Manager) ensure(inst Instance) error {
 
 func (m *Manager) remove(id int) {
 	if old, ok := m.servers[id]; ok {
+		if rtc, ok := old.server.(*olcrtcServer); ok {
+			m.pendingTraffic = append(m.pendingTraffic, rtc.collect()...)
+		}
 		_ = old.server.Close()
 		delete(m.servers, id)
 	}
@@ -94,4 +114,23 @@ func (m *Manager) Reconcile(instances []Instance) error {
 		}
 	}
 	return first
+}
+
+func (m *Manager) CollectOLCRTCTraffic() []*xray.ClientTraffic {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	traffic := m.pendingTraffic
+	m.pendingTraffic = nil
+	for _, instance := range m.servers {
+		if rtc, ok := instance.server.(*olcrtcServer); ok {
+			traffic = append(traffic, rtc.collect()...)
+		}
+	}
+	return traffic
+}
+
+func (m *Manager) RequeueOLCRTCTraffic(traffic []*xray.ClientTraffic) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pendingTraffic = append(m.pendingTraffic, traffic...)
 }

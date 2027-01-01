@@ -19,6 +19,7 @@ export const ProtocolSchema = z.enum([
   'shadowtls',
   'trusttunnel',
   'naive',
+  'olcrtc',
 ]);
 export type Protocol = z.infer<typeof ProtocolSchema>;
 
@@ -47,4 +48,5 @@ export const Protocols = Object.freeze({
   SHADOWTLS: 'shadowtls',
   TRUSTTUNNEL: 'trusttunnel',
   NAIVE: 'naive',
+  OLCRTC: 'olcrtc',
 });

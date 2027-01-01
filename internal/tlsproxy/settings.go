@@ -22,6 +22,7 @@ type Client struct {
 }
 
 type Settings struct {
+	OLCRTCSettings
 	Certificate         string   `json:"certificate"`
 	PrivateKey          string   `json:"private_key"`
 	ServerName          string   `json:"server_name"`
@@ -41,7 +42,7 @@ type Instance struct {
 }
 
 func Supports(protocol model.Protocol) bool {
-	return protocol == "anytls" || protocol == "shadowtls" || protocol == "trusttunnel" || protocol == "naive"
+	return protocol == "anytls" || protocol == "shadowtls" || protocol == "trusttunnel" || protocol == "naive" || protocol == model.OLCRTC
 }
 
 func Parse(ib *model.Inbound) (Instance, error) {
@@ -58,7 +59,11 @@ func Parse(ib *model.Inbound) (Instance, error) {
 	if inst.Listen != "" && net.ParseIP(inst.Listen) == nil {
 		return inst, errors.New("TLS proxy listen must be an IP address")
 	}
-	if inst.Protocol == "shadowtls" {
+	if inst.Protocol == model.OLCRTC {
+		if err := inst.OLCRTCSettings.Normalize(); err != nil {
+			return inst, err
+		}
+	} else if inst.Protocol == "shadowtls" {
 		host, port, err := net.SplitHostPort(inst.HandshakeServer)
 		n, _ := strconv.Atoi(port)
 		if err != nil || host == "" || n < 1 || n > 65535 {
@@ -81,6 +86,15 @@ func Parse(ib *model.Inbound) (Instance, error) {
 		}
 		if c.Password == "" {
 			return inst, errors.New("TLS proxy client password is required")
+		}
+		if inst.Protocol == model.OLCRTC {
+			if err := ValidateOLCRTCKey(c.Password); err != nil {
+				return inst, err
+			}
+			c.Password = strings.ToLower(c.Password)
+			if c.LimitIP != 0 {
+				return inst, errors.New("olcRTC does not support client IP limits")
+			}
 		}
 		if emails[c.Email] {
 			return inst, errors.New("duplicate client email")

@@ -50,6 +50,8 @@ func NewServer(inst Instance, relay Relay) *Server {
 }
 
 //nolint:staticcheck // sing-shadowsocks exposes the legacy metadata interface.
+func (s *Server) Running() bool { return s.running.Load() }
+
 func (s *Server) Start() error {
 	if s.inst.Protocol == "trusttunnel" || s.inst.Protocol == "naive" {
 		return s.startTrustTunnel()

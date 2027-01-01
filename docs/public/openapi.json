@@ -5565,7 +5565,7 @@
         ],
         "summary": "Create or return a managed protocol inbound",
         "operationId": "post_panel_api_inbounds_provision",
-        "description": "Idempotent by protocol. Chooses a free port. Uses certificateFile/privateKeyFile on the hosting server when supplied together, otherwise the panel TLS certificate. SSH is managed separately.",
+        "description": "Idempotent by protocol. Chooses a free port. Uses certificateFile/privateKeyFile on the hosting server when supplied together, otherwise the panel TLS certificate. olcRTC uses a WebRTC room and a loopback management port. SSH is managed separately.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5579,7 +5579,7 @@
                   },
                   "serverName": {
                     "type": "string",
-                    "description": "DNS name covered by the panel certificate"
+                    "description": "DNS name covered by the panel certificate. Required except for olcRTC."
                   },
                   "certificateFile": {
                     "type": "string",
@@ -5588,16 +5588,38 @@
                   "privateKeyFile": {
                     "type": "string",
                     "description": "Absolute private-key path on the hosting server (privkey.pem); required together with certificateFile"
+                  },
+                  "room": {
+                    "type": "string",
+                    "description": "Required room ID or link for olcRTC."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "olcRTC WebRTC provider. Defaults to jitsi."
+                  },
+                  "provider_token": {
+                    "type": "string",
+                    "description": "Optional server-side olcRTC provider token."
+                  },
+                  "transport": {
+                    "type": "string",
+                    "description": "olcRTC datachannel, vp8channel or seichannel. Defaults to datachannel."
+                  },
+                  "udp": {
+                    "type": "boolean",
+                    "description": "Enable the olcRTC UDP relay."
                   }
                 },
                 "required": [
-                  "protocol",
-                  "serverName"
+                  "protocol"
                 ]
               },
               "example": {
-                "protocol": "naive",
-                "serverName": "panel.example.com"
+                "protocol": "olcrtc",
+                "provider": "jitsi",
+                "room": "https://meet.example.org/room",
+                "transport": "datachannel",
+                "udp": false
               }
             }
           }

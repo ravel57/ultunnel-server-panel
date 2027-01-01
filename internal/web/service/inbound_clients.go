@@ -16,6 +16,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/tlsproxy"
+
 	"gorm.io/gorm"
 )
 
@@ -242,6 +244,9 @@ func (s *InboundService) buildTargetClientFromSource(source model.Client, target
 			inboundCanEnableTlsFlow(string(targetProtocol), targetInbound.StreamSettings, targetInbound.Settings) {
 			target.Flow = flow
 		}
+	case model.OLCRTC:
+		target.Password = tlsproxy.NewOLCRTCKey()
+		target.LimitIP = 0
 	case model.Trojan, model.Shadowsocks, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive:
 		target.Password = s.generateRandomCredential(targetProtocol)
 	case model.Hysteria:

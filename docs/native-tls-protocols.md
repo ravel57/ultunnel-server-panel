@@ -73,3 +73,21 @@ omitted from Xray JSON and Clash subscriptions, whose outbound schemas do not
 provide a portable Naive representation. Use this fork's 3.13.0 or newer on nodes
 hosting Naive. Traffic, quotas, expiry and client removal use the existing native
 TLS proxy manager and Xray relay; no external Caddy or sing-box server is required.
+
+## olcRTC
+
+Create an `olcrtc` inbound with a room ID or link, provider and transport.
+Managed provisioning accepts these settings through `POST /panel/api/inbounds/provision`
+and defaults to Jitsi with `datachannel`. It reuses the same inbound on a matching retry.
+The room must already exist and permit the olcRTC peers to join.
+
+Each attached client has a separate 32-byte hexadecimal key. The server joins the
+room when an enabled client is attached and sends egress through Xray's authenticated
+loopback SOCKS relay under the inbound tag. The displayed inbound port serves local
+per-key metrics. Clients connect using the room and their key. Changing the room
+or active key set restarts the server session. UDP can be enabled for a compatible
+provider using `datachannel` or `vp8channel`.
+
+The admin panel exports olcRTC as sing-box JSON with `type: olcrtc`. Configure any
+provider account token on the server side. This integration meters traffic reported
+by olcRTC per key. Client IP limits are unavailable for this protocol.

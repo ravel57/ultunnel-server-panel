@@ -810,6 +810,10 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 	}
 	if stopXray {
 		tlsproxy.GetManager().StopAll()
+		if err := job.NewTLSProxyJob().FlushOLCRTCTraffic(); err != nil {
+			logger.Warning("persist final olcRTC traffic failed:", err)
+			err2 = err
+		}
 		tuic.GetManager().StopAll()
 		if err := job.NewTuicJob().FlushStoppedTraffic(); err != nil {
 			logger.Warning("persist final TUIC traffic on shutdown failed:", err)

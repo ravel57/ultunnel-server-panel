@@ -20,7 +20,7 @@ func (s *InboundService) DesiredTLSProxyInstances() ([]tlsproxy.Instance, error)
 	}
 	var rows []*model.Inbound
 	db := database.GetDB()
-	if err := db.Where("protocol IN ? AND enable = ? AND node_id IS NULL", []string{"anytls", "shadowtls", "trusttunnel", "naive"}, true).Find(&rows).Error; err != nil {
+	if err := db.Where("protocol IN ? AND enable = ? AND node_id IS NULL", []model.Protocol{model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC}, true).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	reserved, err := templateInboundTags()
@@ -77,6 +77,9 @@ func injectTLSProxyRelays(cfg *xray.Config, rows []*model.Inbound) error {
 		for _, c := range inst.Clients {
 			emails = append(emails, c.Email)
 		}
+		if ib.Protocol == model.OLCRTC {
+			emails = []string{tlsproxy.OLCRTCRelayUser}
+		}
 		settings, err := tuic.SocksInboundSettings(emails, tuic.SocksPassword(), 0)
 		if err != nil {
 			return err
@@ -99,7 +102,7 @@ func validateTLSProxy(ib *model.Inbound) error {
 	if err != nil {
 		return err
 	}
-	if ib.NodeID == nil && ib.Protocol != "shadowtls" {
+	if ib.NodeID == nil && ib.Protocol != model.ShadowTLS && ib.Protocol != model.OLCRTC {
 		_, err = inst.TLSConfig()
 	}
 	return err
@@ -109,7 +112,7 @@ func validateTLSProxyClients(protocol model.Protocol, clients []model.Client) er
 	if !tlsproxy.Supports(protocol) {
 		return nil
 	}
-	raw, _ := json.Marshal(map[string]any{"certificate": "cert", "private_key": "key", "handshake_server": "example.org:443", "shadowsocks_password": "inner", "clients": clients})
+	raw, _ := json.Marshal(map[string]any{"certificate": "cert", "private_key": "key", "handshake_server": "example.org:443", "shadowsocks_password": "inner", "room": "https://meet.example.org/validation", "clients": clients})
 	_, err := tlsproxy.Parse(&model.Inbound{Protocol: protocol, Port: 443, Settings: string(raw)})
 	return err
 }

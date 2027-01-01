@@ -303,14 +303,15 @@ export const sections: readonly Section[] = [
         path: '/panel/api/inbounds/provision',
         summary: 'Create or return a managed protocol inbound',
         description:
-          'Idempotent by protocol. Chooses a free port. Uses certificateFile/privateKeyFile on the hosting server when supplied together, otherwise the panel TLS certificate. SSH is managed separately.',
+          'Idempotent by protocol. Chooses a free port. Uses certificateFile/privateKeyFile on the hosting server when supplied together, otherwise the panel TLS certificate. olcRTC uses a WebRTC room and a loopback management port. SSH is managed separately.',
         params: [
           { name: 'protocol', in: 'body (json)', type: 'string', desc: 'Inbound protocol' },
           {
             name: 'serverName',
             in: 'body (json)',
             type: 'string',
-            desc: 'DNS name covered by the panel certificate',
+            optional: true,
+            desc: 'DNS name covered by the panel certificate. Required except for olcRTC.',
           },
           {
             name: 'certificateFile',
@@ -326,8 +327,43 @@ export const sections: readonly Section[] = [
             optional: true,
             desc: 'Absolute private-key path on the hosting server (privkey.pem); required together with certificateFile',
           },
+          {
+            name: 'room',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'Required room ID or link for olcRTC.',
+          },
+          {
+            name: 'provider',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'olcRTC WebRTC provider. Defaults to jitsi.',
+          },
+          {
+            name: 'provider_token',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'Optional server-side olcRTC provider token.',
+          },
+          {
+            name: 'transport',
+            in: 'body (json)',
+            type: 'string',
+            optional: true,
+            desc: 'olcRTC datachannel, vp8channel or seichannel. Defaults to datachannel.',
+          },
+          {
+            name: 'udp',
+            in: 'body (json)',
+            type: 'boolean',
+            optional: true,
+            desc: 'Enable the olcRTC UDP relay.',
+          },
         ],
-        body: '{"protocol":"naive","serverName":"panel.example.com"}',
+        body: '{"protocol":"olcrtc","provider":"jitsi","room":"https://meet.example.org/room","transport":"datachannel","udp":false}',
         responseSchema: 'Inbound',
       },
       {

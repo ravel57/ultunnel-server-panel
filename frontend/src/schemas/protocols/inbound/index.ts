@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { OLCRTCSettingsSchema } from './olcrtc';
 import { TLSProxySettingsSchema } from './tlsproxy';
 export * from './tlsproxy';
+export * from './olcrtc';
 
 import { AmneziawgInboundSettingsSchema } from './amneziawg';
 import { HttpInboundSettingsSchema } from './http';
@@ -42,6 +44,7 @@ export const InboundSettingsSchema = z.discriminatedUnion('protocol', [
   z.object({ protocol: z.literal('shadowtls'), settings: TLSProxySettingsSchema }),
   z.object({ protocol: z.literal('trusttunnel'), settings: TLSProxySettingsSchema }),
   z.object({ protocol: z.literal('naive'), settings: TLSProxySettingsSchema }),
+  z.object({ protocol: z.literal('olcrtc'), settings: OLCRTCSettingsSchema }),
   z.object({ protocol: z.literal('vmess'), settings: VmessInboundSettingsSchema }),
   z.object({ protocol: z.literal('vless'), settings: VlessInboundSettingsSchema }),
   z.object({ protocol: z.literal('trojan'), settings: TrojanInboundSettingsSchema }),

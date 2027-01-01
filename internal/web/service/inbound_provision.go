@@ -16,6 +16,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/tlsproxy"
 	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 	"gorm.io/gorm"
@@ -24,10 +25,11 @@ import (
 var provisionMu sync.Mutex
 
 type ProvisionInboundRequest struct {
+	tlsproxy.OLCRTCSettings
 	CertificateFile string         `json:"certificateFile"`
 	PrivateKeyFile  string         `json:"privateKeyFile"`
 	Protocol        model.Protocol `json:"protocol" binding:"required"`
-	ServerName      string         `json:"serverName" binding:"required"`
+	ServerName      string         `json:"serverName"`
 }
 
 // A stable tag makes retries safe even when the caller lost the creation response.
@@ -36,11 +38,15 @@ func (s *InboundService) ProvisionInbound(userID int, request ProvisionInboundRe
 	defer provisionMu.Unlock()
 	switch request.Protocol {
 	case model.VLESS, model.Trojan, model.Hysteria, model.WireGuard, model.AmneziaWG,
-		model.TUIC, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive:
+		model.TUIC, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC:
 	default:
 		return nil, false, errors.New("unsupported managed protocol")
 	}
-	if strings.ContainsAny(request.ServerName, "/: \t\r\n") || request.ServerName == "" {
+	if request.Protocol == model.OLCRTC {
+		if err := request.OLCRTCSettings.Normalize(); err != nil {
+			return nil, false, err
+		}
+	} else if strings.ContainsAny(request.ServerName, "/: \t\r\n") || request.ServerName == "" {
 		return nil, false, errors.New("serverName must be a certificate DNS name")
 	}
 	tag := "admin-managed-" + string(request.Protocol)
@@ -50,6 +56,15 @@ func (s *InboundService) ProvisionInbound(userID int, request ProvisionInboundRe
 		if existing.UserId != userID || existing.NodeID != nil || existing.Protocol != request.Protocol {
 			return nil, false, errors.New("managed inbound belongs to a different owner or node")
 		}
+		if request.Protocol == model.OLCRTC {
+			var current tlsproxy.OLCRTCSettings
+			if err := json.Unmarshal([]byte(existing.Settings), &current); err != nil {
+				return nil, false, err
+			}
+			if err := current.Normalize(); err != nil || current != request.OLCRTCSettings {
+				return nil, false, errors.New("managed inbound already exists with different olcRTC settings")
+			}
+		}
 		return &existing, false, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -57,7 +72,7 @@ func (s *InboundService) ProvisionInbound(userID int, request ProvisionInboundRe
 	}
 	settings := map[string]any{"clients": []any{}}
 	stream := map[string]any{}
-	if request.Protocol != model.WireGuard && request.Protocol != model.AmneziaWG && request.Protocol != model.ShadowTLS {
+	if request.Protocol != model.WireGuard && request.Protocol != model.AmneziaWG && request.Protocol != model.ShadowTLS && request.Protocol != model.OLCRTC {
 		certificate, key := strings.TrimSpace(request.CertificateFile), strings.TrimSpace(request.PrivateKeyFile)
 		if (certificate == "") != (key == "") {
 			return nil, false, errors.New("provide both certificateFile and privateKeyFile")
@@ -144,6 +159,14 @@ func (s *InboundService) ProvisionInbound(userID int, request ProvisionInboundRe
 		return nil, false, err
 	}
 	settingsJSON, err := json.Marshal(settings)
+	listen := ""
+	if request.Protocol == model.OLCRTC {
+		settingsJSON, err = json.Marshal(tlsproxy.Settings{
+			OLCRTCSettings: request.OLCRTCSettings,
+			Clients:        []tlsproxy.Client{},
+		})
+		listen = "127.0.0.1"
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -152,7 +175,7 @@ func (s *InboundService) ProvisionInbound(userID int, request ProvisionInboundRe
 		return nil, false, err
 	}
 	inbound := &model.Inbound{UserId: userID, Protocol: request.Protocol, Tag: tag,
-		Remark: "Managed " + string(request.Protocol), Enable: true, Port: port,
+		Remark: "Managed " + string(request.Protocol), Enable: true, Listen: listen, Port: port,
 		Settings: string(settingsJSON), StreamSettings: string(streamJSON), Sniffing: "{}", TrafficReset: "never"}
 	return s.AddInbound(inbound)
 }

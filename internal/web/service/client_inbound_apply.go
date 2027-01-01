@@ -532,7 +532,7 @@ func (s *ClientService) AddInboundClient(inboundSvc *InboundService, data *model
 			return false, common.NewError("client email is required")
 		}
 		switch oldInbound.Protocol {
-		case "trojan", "masque", "anytls", "shadowtls", "trusttunnel", "naive":
+		case model.Trojan, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC:
 			if client.Password == "" {
 				return false, common.NewError("empty client ID")
 			}
@@ -795,7 +795,7 @@ func (s *ClientService) UpdateInboundClient(inboundSvc *InboundService, data *mo
 
 	newClientId := ""
 	switch oldInbound.Protocol {
-	case "trojan", "masque", "anytls", "shadowtls", "trusttunnel", "naive":
+	case model.Trojan, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC:
 		newClientId = clients[0].Password
 	case "shadowsocks":
 		newClientId = clients[0].Email

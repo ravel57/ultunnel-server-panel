@@ -578,9 +578,13 @@ func relayPortForwardOwner(db *gorm.DB, relayPort, id int) (*portConflictDetail,
 	return owner, nil
 }
 
+var nativeSocksRelayProtocols = []model.Protocol{
+	model.TUIC, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC,
+}
+
 func checkTuicSocksConflict(db *gorm.DB, inbound *model.Inbound, ignoreId int, newBits transportBits) (*portConflictDetail, error) {
 	var candidates []*model.Inbound
-	q := db.Model(model.Inbound{}).Where("protocol IN ? AND node_id IS NULL", []string{"tuic", "anytls", "shadowtls", "trusttunnel", "naive"})
+	q := db.Model(model.Inbound{}).Where("protocol IN ? AND node_id IS NULL", nativeSocksRelayProtocols)
 	if ignoreId > 0 {
 		q = q.Where("id != ?", ignoreId)
 	}
@@ -610,7 +614,7 @@ func checkTuicSocksRelayCollision(db *gorm.DB, id int) (*portConflictDetail, err
 	relayPort := tuic.SOCKSPortForInbound(id)
 	var candidates []*model.Inbound
 	if err := db.Model(model.Inbound{}).
-		Where("protocol IN ? AND node_id IS NULL AND id != ?", []string{"tuic", "anytls", "shadowtls", "trusttunnel", "naive"}, id).
+		Where("protocol IN ? AND node_id IS NULL AND id != ?", nativeSocksRelayProtocols, id).
 		Find(&candidates).Error; err != nil {
 		return nil, err
 	}

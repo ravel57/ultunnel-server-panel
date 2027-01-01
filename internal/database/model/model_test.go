@@ -5,7 +5,16 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-playground/validator/v10"
 )
+
+func TestInboundValidationAcceptsOLCRTC(t *testing.T) {
+	inbound := Inbound{Protocol: OLCRTC, Port: 16063}
+	if err := validator.New(validator.WithRequiredStructEnabled()).Struct(&inbound); err != nil {
+		t.Fatalf("valid olcRTC inbound rejected: %v", err)
+	}
+}
 
 func TestInboundMarshalJSONNestsObjectFields(t *testing.T) {
 	in := Inbound{

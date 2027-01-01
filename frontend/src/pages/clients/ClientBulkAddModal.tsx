@@ -44,6 +44,7 @@ const MULTI_CLIENT_PROTOCOLS = new Set([
   'shadowtls',
   'trusttunnel',
   'naive',
+  'olcrtc',
 ]);
 
 const EMPTY: ClientBulkAddFormValues = {
@@ -92,6 +93,7 @@ export default function ClientBulkAddModal({
 
   const methods = useForm<ClientBulkAddFormValues>({ defaultValues: EMPTY });
   const inboundIds = useWatch({ control: methods.control, name: 'inboundIds' });
+  const hasOLCRTC = inbounds.some((ib) => ib.protocol === 'olcrtc' && inboundIds?.includes(ib.id));
   const emailMethod = useWatch({ control: methods.control, name: 'emailMethod' });
   const firstNum = useWatch({ control: methods.control, name: 'firstNum' });
   const flow = useWatch({ control: methods.control, name: 'flow' });
@@ -102,7 +104,7 @@ export default function ClientBulkAddModal({
   const [delayedStart, setDelayedStart] = useState(false);
   const [saving, setSaving] = useState(false);
   const fail2ban = useFail2banStatusQuery();
-  const limitIpDisabled = !fail2ban.usable;
+  const limitIpDisabled = hasOLCRTC || !fail2ban.usable;
   const limitIpNotice = getLimitIpNotice(fail2ban, t);
 
   const [wasOpen, setWasOpen] = useState(false);
@@ -203,7 +205,9 @@ export default function ClientBulkAddModal({
           id: RandomUtil.randomUUID(),
           password: ss2022Method
             ? RandomUtil.randomShadowsocksPassword(ss2022Method)
-            : RandomUtil.randomLowerAndNum(16),
+            : hasOLCRTC
+              ? RandomUtil.randomHex(32)
+              : RandomUtil.randomLowerAndNum(16),
           auth: RandomUtil.randomLowerAndNum(16),
           flow: showFlow ? current.flow || '' : '',
           totalGB: Math.round((current.totalGB || 0) * SizeFormatter.ONE_GB),

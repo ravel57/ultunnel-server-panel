@@ -717,6 +717,9 @@ func canonicalizeStreamNetworkKey(streamSettings string) string {
 // validateInboundBuildInput refuses what xray-core's in-process build would expand without
 // bound; certificate paths are checked only where this host is the one opening them.
 func validateInboundBuildInput(inbound *model.Inbound) error {
+	if inbound.Protocol == model.OLCRTC {
+		inbound.Listen = "127.0.0.1"
+	}
 	if err := validateTLSProxy(inbound); err != nil {
 		return err
 	}
@@ -1434,7 +1437,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	// Secure client ID
 	for _, client := range clients {
 		switch inbound.Protocol {
-		case "trojan", "masque", "anytls", "shadowtls", "trusttunnel", "naive":
+		case model.Trojan, model.MASQUE, model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC:
 			if client.Password == "" {
 				return inbound, false, common.NewError("empty client ID")
 			}

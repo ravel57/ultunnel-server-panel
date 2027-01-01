@@ -1,4 +1,5 @@
 import TLSProxyFields from './protocols/tlsproxy';
+import OLCRTCFields from './protocols/olcrtc';
 import { NativeSelect } from '@/components/form/NativeSelect';
 import { useEffect, useRef, useState, useId } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -315,7 +316,7 @@ export default function InboundFormModal({
     protocol !== Protocols.WIREGUARD &&
     protocol !== Protocols.TUNNEL &&
     protocol !== Protocols.TUIC &&
-    !['anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(protocol);
+    !['anytls', 'shadowtls', 'trusttunnel', 'naive', 'olcrtc'].includes(protocol);
 
   const wPort = useWatch({ control, name: 'port' });
   const wListen = (useWatch({ control, name: 'listen' }) ?? '') as string;
@@ -597,6 +598,9 @@ export default function InboundFormModal({
           masqueSettings: { path: MASQUE_DEFAULT_PATH },
           tlsSettings: createMasqueTlsSettingsWithDefaultCert(),
         });
+      } else if (next === Protocols.OLCRTC) {
+        setV('listen', '127.0.0.1');
+        setV('streamSettings', undefined);
       } else if (['anytls', 'shadowtls', 'trusttunnel', 'naive'].includes(next)) {
         setV('streamSettings', undefined);
       } else if (next === Protocols.WIREGUARD || next === Protocols.TUNNEL) {
@@ -894,6 +898,7 @@ export default function InboundFormModal({
         <TLSProxyFields protocol={protocol} />
       )}
 
+      {protocol === Protocols.OLCRTC && <OLCRTCFields />}
       {protocol === Protocols.MASQUE && <MasqueSettingsFields />}
 
       {protocol === Protocols.TUN && <TunFields />}
@@ -1279,6 +1284,7 @@ export default function InboundFormModal({
                     Protocols.SHADOWTLS,
                     Protocols.TRUSTTUNNEL,
                     Protocols.NAIVE,
+                    Protocols.OLCRTC,
                     Protocols.MASQUE,
                   ] as string[]
                 ).includes(protocol) ||

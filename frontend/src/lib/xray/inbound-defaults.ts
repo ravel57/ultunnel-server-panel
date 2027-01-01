@@ -1,3 +1,4 @@
+import { OLCRTCSettingsSchema, type OLCRTCSettings } from '@/schemas/protocols/inbound/olcrtc';
 import type { TLSProxySettings } from '@/schemas/protocols/inbound/tlsproxy';
 import { TLSProxySettingsSchema } from '@/schemas/protocols/inbound/tlsproxy';
 import { RandomUtil, Wireguard } from '@/utils';
@@ -388,10 +389,13 @@ export type AnyInboundSettings =
   | AmneziawgInboundSettings
   | TuicInboundSettings
   | MasqueInboundSettings
-  | TLSProxySettings;
+  | TLSProxySettings
+  | OLCRTCSettings;
 
 export function createDefaultInboundSettings(protocol: string): AnyInboundSettings | null {
   switch (protocol) {
+    case 'olcrtc':
+      return OLCRTCSettingsSchema.parse({});
     case 'anytls':
     case 'shadowtls':
     case 'trusttunnel':

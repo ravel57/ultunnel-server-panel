@@ -71,6 +71,7 @@ const TRACKED_PROTOCOLS: readonly string[] = [
   Protocols.SHADOWTLS,
   Protocols.TRUSTTUNNEL,
   Protocols.NAIVE,
+  Protocols.OLCRTC,
   Protocols.MASQUE,
 ];
 

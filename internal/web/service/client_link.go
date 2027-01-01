@@ -593,7 +593,7 @@ func (s *ClientService) ListForInboundBySubId(tx *gorm.DB, inboundId int, subId 
 // shares, so a client the protocol's core config would refuse never reaches it.
 func (s *ClientService) validateProtocolClients(tx *gorm.DB, protocol model.Protocol, inboundID int, changed []model.Client, detached []string, prune bool) error {
 	switch protocol {
-	case model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive:
+	case model.AnyTLS, model.ShadowTLS, model.TrustTunnel, model.Naive, model.OLCRTC:
 		candidates := append([]model.Client(nil), changed...)
 		if !prune {
 			current, err := s.ListForInbound(tx, inboundID)

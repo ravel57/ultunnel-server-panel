@@ -76,6 +76,7 @@ const MULTI_CLIENT_PROTOCOLS = new Set([
   'shadowtls',
   'trusttunnel',
   'naive',
+  'olcrtc',
 ]);
 
 const CLIENT_FORM_MODAL_Z_INDEX = 1000;
@@ -274,6 +275,7 @@ export default function ClientFormModal({
 
   const methods = useForm<Values>({ defaultValues: EMPTY });
   const inboundIds = useWatch({ control: methods.control, name: 'inboundIds' });
+  const hasOLCRTC = inbounds.some((ib) => ib.protocol === 'olcrtc' && inboundIds?.includes(ib.id));
   const delayedStart = useWatch({ control: methods.control, name: 'delayedStart' });
   const delayedDays = useWatch({ control: methods.control, name: 'delayedDays' });
   const expiryDate = useWatch({ control: methods.control, name: 'expiryDate' });
@@ -316,7 +318,7 @@ export default function ClientFormModal({
   const hwidDateLabel = (ts: number) =>
     !ts || ts <= 0 ? '-' : IntlUtil.formatDate(ts, datepicker);
   const fail2ban = useFail2banStatusQuery();
-  const limitIpDisabled = !fail2ban.usable;
+  const limitIpDisabled = hasOLCRTC || !fail2ban.usable;
   const limitIpNotice = getLimitIpNotice(fail2ban, t);
 
   // Declared ahead of the seeding effect below (which needs them to resolve
@@ -493,7 +495,9 @@ export default function ClientFormModal({
       'password',
       ss2022Method
         ? RandomUtil.randomShadowsocksPassword(ss2022Method)
-        : RandomUtil.randomLowerAndNum(16),
+        : hasOLCRTC
+          ? RandomUtil.randomHex(32)
+          : RandomUtil.randomLowerAndNum(16),
     );
   }
 
@@ -557,6 +561,13 @@ export default function ClientFormModal({
       methods.setValue('reverseTag', '');
     }
   }, [showReverseTag, reverseTag, methods]);
+
+  useEffect(() => {
+    if (isEdit || !hasOLCRTC || ss2022Method) return;
+    if (!/^[0-9a-f]{64}$/i.test(methods.getValues('password'))) {
+      methods.setValue('password', RandomUtil.randomHex(32));
+    }
+  }, [hasOLCRTC, isEdit, methods, ss2022Method]);
 
   useEffect(() => {
     if (!ss2022Method) return;
