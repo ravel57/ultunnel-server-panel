@@ -18,6 +18,7 @@ import (
 	xraycongestion "github.com/xtls/xray-core/transport/internet/hysteria/congestion"
 	"github.com/xtls/xray-core/transport/internet/hysteria/congestion/bbr"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/deviceguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 )
@@ -48,9 +49,10 @@ type Server struct {
 	lastOnline  sync.Map // email string -> time.Time
 	logThrottle sync.Map // event name -> *atomic.Int64 timestamp
 
-	activeConnsMu sync.Mutex
-	activeConns   map[[16]byte]map[*quic.Conn]*User
-	connectionsMu sync.Mutex
+	activeConnsMu  sync.Mutex
+	activeConns    map[[16]byte]map[*quic.Conn]*User
+	deviceSwitches map[[16]byte]*deviceguard.SwitchTracker
+	connectionsMu  sync.Mutex
 	connections   map[*quic.Conn]struct{}
 
 	ctx    context.Context
@@ -208,16 +210,60 @@ func (s *Server) applyCongestionControl(conn *quic.Conn) {
 }
 
 func (s *Server) registerConn(user *User, conn *quic.Conn) bool {
+	isDevice := deviceguard.IsDeviceClient(user.Email) && deviceguard.Enabled()
+	var (
+		toEvict    []*quic.Conn
+		warn       bool
+		warnCount  int
+		prevBucket string
+		newBucket  string
+	)
+
 	s.activeConnsMu.Lock()
-	defer s.activeConnsMu.Unlock()
-	if user.sessions.Load() >= maxUserSessions {
+	conns := s.activeConns[user.UUID]
+	if isDevice && len(conns) > 0 {
+		if conn.RemoteAddr() != nil {
+			newBucket = deviceguard.NetworkBucket(conn.RemoteAddr().String())
+		}
+		for existing, registered := range conns {
+			if existing != conn && registered == user {
+				toEvict = append(toEvict, existing)
+				if prevBucket == "" && existing.RemoteAddr() != nil {
+					prevBucket = deviceguard.NetworkBucket(existing.RemoteAddr().String())
+				}
+			}
+		}
+	}
+	if int(user.sessions.Load())-len(toEvict) >= maxUserSessions {
+		s.activeConnsMu.Unlock()
 		return false
 	}
-	if s.activeConns[user.UUID] == nil {
-		s.activeConns[user.UUID] = make(map[*quic.Conn]*User)
+	if conns == nil {
+		conns = make(map[*quic.Conn]*User)
+		s.activeConns[user.UUID] = conns
 	}
-	s.activeConns[user.UUID][conn] = user
+	conns[conn] = user
 	user.sessions.Add(1)
+	if len(toEvict) > 0 && newBucket != "" && prevBucket != "" && newBucket != prevBucket {
+		if s.deviceSwitches == nil {
+			s.deviceSwitches = make(map[[16]byte]*deviceguard.SwitchTracker)
+		}
+		tr := s.deviceSwitches[user.UUID]
+		if tr == nil {
+			tr = &deviceguard.SwitchTracker{}
+			s.deviceSwitches[user.UUID] = tr
+		}
+		warn, warnCount = tr.Record(time.Now())
+	}
+	s.activeConnsMu.Unlock()
+
+	if warn {
+		s.logf(tuicLogWarn, "[DeviceGuard] rapid network switching detected for %s (%s -> %s, %d switches/60s)",
+			user.Email, prevBucket, newBucket, warnCount)
+	}
+	for _, old := range toEvict {
+		_ = old.CloseWithError(0x101, "tuic: session superseded")
+	}
 	return true
 }
 
@@ -232,6 +278,9 @@ func (s *Server) unregisterConn(user *User, conn *quic.Conn) {
 		}
 		if len(conns) == 0 {
 			delete(s.activeConns, user.UUID)
+			if tr := s.deviceSwitches[user.UUID]; tr != nil && tr.Stale(time.Now()) {
+				delete(s.deviceSwitches, user.UUID)
+			}
 		}
 	}
 	s.activeConnsMu.Unlock()

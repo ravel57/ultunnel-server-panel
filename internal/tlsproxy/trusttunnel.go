@@ -127,7 +127,7 @@ func (s *Server) serveTrustTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	case "_udp2":
 		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		release, err := s.acquireIP(user, ip)
+		release, err := s.acquireSession(user, ip, cancel)
 		if err != nil {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -140,7 +140,7 @@ func (s *Server) serveTrustTunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	release, err := s.acquireIP(user, ip)
+	release, err := s.acquireSession(user, ip, cancel)
 	if err != nil {
 		w.WriteHeader(http.StatusForbidden)
 		return

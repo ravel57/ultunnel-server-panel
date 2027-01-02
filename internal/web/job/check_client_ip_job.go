@@ -11,11 +11,13 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/deviceguard"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -37,10 +39,14 @@ type onlineUsersSource interface {
 // API; no access log is involved. On a core too old to expose that API the job
 // simply skips the run (the bundled core always supports it).
 type CheckClientIpJob struct {
-	bannedSeen  map[string]int64
-	onlineUsers onlineUsersSource
-	allowlist   ipLimitAllowlist
-	lastIpPrune int64
+	bannedSeen    map[string]int64
+	onlineUsers   onlineUsersSource
+	allowlist     ipLimitAllowlist
+	lastIpPrune   int64
+	deviceOverlap *deviceguard.OverlapTracker
+	deviceMu      sync.Mutex
+	suspended     map[string]*suspendedDevice
+	nowFunc       func() time.Time
 }
 
 const defaultXrayAPIPort = 62789
@@ -56,6 +62,7 @@ func NewCheckClientIpJob() *CheckClientIpJob {
 }
 
 func (j *CheckClientIpJob) Run() {
+	j.restoreDueSuspendedClients()
 	j.pruneStaleIpRows()
 	observed, apiMode := j.collectFromOnlineAPI()
 	// Kernel-mode AmneziaWG peers never reach Xray, so its online users cannot
@@ -95,7 +102,7 @@ func (j *CheckClientIpJob) Run() {
 	enforce := j.resolveEnforce(isFail2BanEnabled(), hasLimit, f2bInstalled, needsBinary)
 	// Read only when the limit is actually applied: this runs every 10s and
 	// most panels carry no IP limit at all.
-	if enforce {
+	if enforce || (deviceguard.Enabled() && hasObservedDeviceClient(observed)) {
 		j.allowlist = j.loadAllowlist()
 	}
 	j.processObserved(observed, enforce, true)
@@ -311,6 +318,9 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 	attribution := make(map[string][]model.ClientIpEntry, len(observed))
 
 	var bans []pendingBan
+	var deviceSuspensions []pendingDeviceSuspension
+	observedDeviceEmails := make(map[string]struct{})
+	scanNow := j.now()
 
 	db := database.GetDB()
 	tx := db.Begin()
@@ -365,6 +375,19 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 			attribution[email] = attrEntries
 		}
 
+		if observedAreLive && deviceguard.Enabled() && deviceguard.IsDeviceClient(email) {
+			observedDeviceEmails[email] = struct{}{}
+			if !(enforce && limitByEmail[email] > 0) && inbound.Enable && isXrayDeviceGuardProtocol(inbound.Protocol) {
+				if decision := j.observeDeviceClient(email, ipTimestamps, scanNow); decision.Enforce {
+					deviceSuspensions = append(deviceSuspensions, pendingDeviceSuspension{
+						inbound:  inbound,
+						email:    email,
+						decision: decision,
+					})
+				}
+			}
+		}
+
 		clientIpsRecord, ok := ipRowByEmail[email]
 		if !ok {
 			jsonIps, err := model.MarshalClientIpEntries(ipsWithTime)
@@ -394,6 +417,10 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 		bans = append(bans, pendingBan{inbound: inbound, email: email, candidates: candidates, keptLive: keptLive})
 	}
 
+	if observedAreLive && j.deviceOverlap != nil {
+		j.deviceOverlap.Prune(observedDeviceEmails, scanNow)
+	}
+
 	if err := tx.Commit().Error; err != nil {
 		j.checkError(err)
 		return false
@@ -413,6 +440,14 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 			clientsCache[d.inbound.Id] = clients
 		}
 		j.disconnectClientTemporarily(d.inbound, d.email, clients)
+	}
+	for _, s := range deviceSuspensions {
+		clients, cached := clientsCache[s.inbound.Id]
+		if !cached {
+			clients, _ = service.ParseInboundSettingsClients(s.inbound.Settings)
+			clientsCache[s.inbound.Id] = clients
+		}
+		j.suspendDeviceClientTemporarily(s.inbound, s.email, clients, s.decision)
 	}
 
 	j.recordLocalAttribution(attribution)

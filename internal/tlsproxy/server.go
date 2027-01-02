@@ -20,6 +20,8 @@ import (
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/common/uot"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/deviceguard"
+	xlogger "github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
 )
 
@@ -28,9 +30,17 @@ type Relay interface {
 	DialUDP(context.Context, string) (*tuic.SocksUDPSession, error)
 }
 
+type deviceSessionState struct {
+	activeBucket string
+	handles      map[uint64]func()
+	switches     deviceguard.SwitchTracker
+}
+
 type Server struct {
-	running atomic.Bool
-	ipUsers map[string]map[string]int
+	running        atomic.Bool
+	ipUsers        map[string]map[string]int
+	deviceSessions map[string]*deviceSessionState
+	nextSessionID  uint64
 
 	inst        Instance
 	relay       Relay
@@ -204,7 +214,12 @@ func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metada
 	if !ok || user == "" {
 		return fmt.Errorf("missing authenticated user")
 	}
-	release, err := h.server.acquireIP(user, metadata.Source.Addr.Unmap().String())
+	streamCtx, streamCancel := context.WithCancel(ctx)
+	defer streamCancel()
+	release, err := h.server.acquireSession(user, metadata.Source.Addr.Unmap().String(), func() {
+		streamCancel()
+		_ = conn.Close()
+	})
 	if err != nil {
 		trace.event("admission.error", "error=%v", err)
 		return err
@@ -221,11 +236,13 @@ func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metada
 			request = *r
 		}
 		packet := uot.NewConn(conn, request)
-		udp, err := h.server.relay.DialUDP(ctx, user)
+		udp, err := h.server.relay.DialUDP(streamCtx, user)
 		if err != nil {
 			return err
 		}
 		defer udp.Close()
+		stopUDP := context.AfterFunc(streamCtx, func() { _ = udp.Close(); _ = conn.Close() })
+		defer stopUDP()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -257,13 +274,15 @@ func (h *streamHandler) NewConnection(ctx context.Context, conn net.Conn, metada
 		return nil
 	}
 	trace.event("dial.begin", "destination=%q relay_type=%T", metadata.Destination.String(), h.server.relay)
-	upstream, err := h.server.relay.DialTCP(ctx, user, relayAddress(metadata.Destination))
+	upstream, err := h.server.relay.DialTCP(streamCtx, user, relayAddress(metadata.Destination))
 	if err != nil {
 		trace.event("dial.end", "error=%v", err)
 		return err
 	}
 	trace.event("dial.end", "error=<nil> local=%q peer=%q", upstream.LocalAddr(), upstream.RemoteAddr())
 	defer upstream.Close()
+	stopStream := context.AfterFunc(streamCtx, func() { _ = conn.Close(); _ = upstream.Close() })
+	defer stopStream()
 	stop := context.AfterFunc(h.server.ctx, func() { _ = conn.Close(); _ = upstream.Close() })
 	defer stop()
 	if trace != nil {
@@ -311,6 +330,10 @@ func copyDuplex(a, b net.Conn) {
 }
 
 func (s *Server) acquireIP(user, ip string) (func(), error) {
+	return s.acquireSession(user, ip, nil)
+}
+
+func (s *Server) acquireSession(user, ip string, evict func()) (func(), error) {
 	limit := 0
 	for _, client := range s.inst.Clients {
 		if client.Email == user {
@@ -319,7 +342,10 @@ func (s *Server) acquireIP(user, ip string) (func(), error) {
 		}
 	}
 	if limit == 0 {
-		return func() {}, nil
+		if !deviceguard.IsDeviceClient(user) || !deviceguard.Enabled() {
+			return func() {}, nil
+		}
+		return s.acquireDeviceSession(user, ip, evict)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -349,6 +375,83 @@ func (s *Server) acquireIP(user, ip string) (func(), error) {
 			}
 			if len(ips) == 0 {
 				delete(s.ipUsers, user)
+			}
+		})
+	}, nil
+}
+
+// acquireDeviceSession enforces last-writer-wins single-network ownership for ultd-*
+// device credentials without rejecting or banning the incoming client. Honest roaming
+// (Wi-Fi <-> 4G) seamlessly replaces stale streams from the previous network, while
+// two concurrent users on different networks continuously evict each other's streams.
+func (s *Server) acquireDeviceSession(user, ip string, evict func()) (func(), error) {
+	bucket := deviceguard.NetworkBucket(ip)
+	if bucket == "" {
+		return func() {}, nil
+	}
+
+	now := time.Now()
+	var (
+		toEvict    []func()
+		warn       bool
+		warnCount  int
+		prevBucket string
+		sessionID  uint64
+	)
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("server closed")
+	}
+	if s.deviceSessions == nil {
+		s.deviceSessions = make(map[string]*deviceSessionState)
+	}
+	st := s.deviceSessions[user]
+	if st == nil {
+		st = &deviceSessionState{handles: make(map[uint64]func())}
+		s.deviceSessions[user] = st
+	}
+	if st.activeBucket != "" && st.activeBucket != bucket && len(st.handles) > 0 {
+		prevBucket = st.activeBucket
+		toEvict = make([]func(), 0, len(st.handles))
+		for _, fn := range st.handles {
+			if fn != nil {
+				toEvict = append(toEvict, fn)
+			}
+		}
+		st.handles = make(map[uint64]func())
+		warn, warnCount = st.switches.Record(now)
+	}
+	st.activeBucket = bucket
+	s.nextSessionID++
+	sessionID = s.nextSessionID
+	st.handles[sessionID] = evict
+	s.mu.Unlock()
+
+	if warn {
+		xlogger.Warningf("[DeviceGuard] tlsproxy(%s): rapid network switching detected for %s (%s -> %s, %d switches/60s)",
+			s.inst.Protocol, user, prevBucket, bucket, warnCount)
+	}
+	for _, fn := range toEvict {
+		fn()
+	}
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			cur := s.deviceSessions[user]
+			if cur == nil {
+				return
+			}
+			delete(cur.handles, sessionID)
+			if len(cur.handles) == 0 {
+				cur.activeBucket = ""
+				if cur.switches.Stale(time.Now()) {
+					delete(s.deviceSessions, user)
+				}
 			}
 		})
 	}, nil
